@@ -22,8 +22,8 @@ object UpdateChecker {
     val releasePageUrl = "https://github.com/$REPOSITORY/releases"
 
     private val metadataUrls = listOf(
-        "https://ghfast.top/$OFFICIAL_METADATA",
         "https://gh-proxy.com/$OFFICIAL_METADATA",
+        "https://ghfast.top/$OFFICIAL_METADATA",
         OFFICIAL_METADATA,
     )
 
