@@ -45,6 +45,16 @@ class MainActivity : ComponentActivity() {
                 "light" -> false
                 else -> androidx.compose.foundation.isSystemInDarkTheme()
             }
+            var startupUpdate by remember { mutableStateOf<UpdateInfo?>(null) }
+            LaunchedEffect(Unit) {
+                runCatching {
+                    val info = withContext(Dispatchers.IO) { UpdateChecker.check() }
+                    val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+                    val currentCode = if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode
+                    else @Suppress("DEPRECATION") packageInfo.versionCode.toLong()
+                    if (info.versionCode > currentCode) startupUpdate = info
+                }
+            }
             AppTheme(darkTheme = darkTheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Bg) {
                     AppRoot(
@@ -54,6 +64,9 @@ class MainActivity : ComponentActivity() {
                             themeMode = mode
                         },
                     )
+                    startupUpdate?.let { info ->
+                        StartupUpdateDialog(info, onDismiss = { startupUpdate = null })
+                    }
                 }
             }
         }
@@ -88,14 +101,15 @@ fun AppRoot(themeMode: String, onThemeModeChange: (String) -> Unit) {
         }
         user == null -> LoginScreen(onSuccess = { token, u ->
             Api.token = token
-            prefs.edit().putString("token", token).putString("user_name", u.name).apply()
+            prefs.edit().putString("token", token).putString("user_name", u.name)
+                .putString("user_employee_id", u.employeeId).apply()
             user = u
         })
         else -> MainScreen(
             user = user!!, themeMode = themeMode, onThemeModeChange = onThemeModeChange,
             onLogout = {
                 Api.token = null
-                prefs.edit().remove("token").remove("user_name").apply()
+                prefs.edit().remove("token").remove("user_name").remove("user_employee_id").apply()
                 user = null
             },
         )
@@ -127,13 +141,15 @@ fun MainScreen(
     var noticeNoRemind by remember { mutableStateOf(false) }
     var noticeInitialized by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var adminOpen by remember { mutableStateOf(false) }
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* 无论是否授权都保留每日调度，授权后自动生效 */ }
 
     LaunchedEffect(user.employeeId) {
         context.getSharedPreferences("auth", Context.MODE_PRIVATE).edit()
-            .putString("user_name", user.name).apply()
+            .putString("user_name", user.name)
+            .putString("user_employee_id", user.employeeId).apply()
         ReminderScheduler.scheduleDaily(context)
         if (ReminderScheduler.isEnabled(context) && Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -212,6 +228,21 @@ fun MainScreen(
                 showLaunchNotice = false
             },
         )
+    }
+
+    if (adminOpen && user.isAdmin) {
+        androidx.activity.compose.BackHandler { adminOpen = false }
+        AdminScreen(
+            initialSettings = settings,
+            onBack = { adminOpen = false },
+            onChanged = { refresh() },
+            onRestored = {
+                adminOpen = false
+                ReminderScheduler.cancel(context)
+                onLogout()
+            },
+        )
+        return
     }
 
     if (settingsOpen) {
@@ -329,7 +360,7 @@ fun MainScreen(
             when (tab) {
                 0 -> ScheduleScreen(
                     courses = courses, settings = settings, teacherName = user.name, loading = loading,
-                    canSchedule = canSchedule, isAdmin = user.isAdmin,
+                    canSchedule = canSchedule, isAdmin = user.isAdmin, isAssistant = user.isAssistant,
                     onSelect = { selected = it },
                     onQuickCreate = { openCreate(it) },
                 )
@@ -338,6 +369,7 @@ fun MainScreen(
                     onSelect = { selected = it },
                     onEdit = { editing = it },
                     onSettings = { settingsOpen = true },
+                    onAdmin = { adminOpen = true },
                     onLogout = {
                         ReminderScheduler.cancel(context)
                         onLogout()

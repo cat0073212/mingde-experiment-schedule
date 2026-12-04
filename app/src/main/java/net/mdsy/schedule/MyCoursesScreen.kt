@@ -26,6 +26,7 @@ fun MyCoursesScreen(
     onSelect: (Course) -> Unit,
     onEdit: (Course) -> Unit,
     onSettings: () -> Unit,
+    onAdmin: () -> Unit,
     onLogout: () -> Unit,
 ) {
     var keyword by remember { mutableStateOf("") }
@@ -65,13 +66,29 @@ fun MyCoursesScreen(
                     Column(Modifier.weight(1f)) {
                         Text(user.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = TextMain)
                         Spacer(Modifier.height(2.dp))
-                        Text("${if (isAdmin) "管理员" else "教师"} · ${user.employeeId}", fontSize = 12.sp, color = TextFaint)
+                        val role = if (isAdmin) "管理员" else if (user.isAssistant) "课程助理" else "教师"
+                        Text("$role · ${user.employeeId}", fontSize = 12.sp, color = TextFaint)
                     }
                     OutlinedButton(onClick = onLogout, contentPadding = PaddingValues(horizontal = 12.dp)) {
                         Icon(Icons.Default.ExitToApp, contentDescription = null, tint = TextSub, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("退出", fontSize = 13.sp, color = TextSub)
                     }
+                }
+            }
+        }
+
+        if (isAdmin) {
+            item {
+                Button(
+                    onClick = onAdmin,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(vertical = 13.dp),
+                ) {
+                    Text("进入管理中心", fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(8.dp))
+                    Text("设置 · 用户 · 禁排 · 汇总 · 备份", fontSize = 12.sp)
                 }
             }
         }

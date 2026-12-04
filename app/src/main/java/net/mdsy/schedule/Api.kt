@@ -131,6 +131,100 @@ object Api {
     // ---------- 设置 ----------
 
     fun getSettings(): Settings = jsonToSettings(obj(request("settings.list", null, false)))
+
+    // ---------- 管理中心 ----------
+    fun listUsers(): List<AdminUser> {
+        val arr = request("admin.listUsers", null, false) as? JSONArray ?: return emptyList()
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            AdminUser(
+                id = o.optLong("id"), name = o.optString("name"),
+                employeeId = o.optString("employeeId"), phone = o.optString("phone"),
+                role = o.optString("role"), canSchedule = o.optInt("canSchedule", 1),
+            )
+        }
+    }
+
+    fun createUser(name: String, employeeId: String, phone: String, password: String) {
+        request("admin.createUser", JSONObject()
+            .put("name", name).put("employeeId", employeeId)
+            .put("phone", phone).put("password", password), true)
+    }
+
+    fun updateUser(id: Long, name: String, employeeId: String, phone: String, password: String) {
+        val input = JSONObject().put("id", id).put("name", name)
+            .put("employeeId", employeeId).put("phone", phone)
+        if (password.isNotBlank()) input.put("password", password)
+        request("admin.updateUser", input, true)
+    }
+
+    fun deleteUser(id: Long) {
+        request("admin.deleteUser", JSONObject().put("id", id), true)
+    }
+
+    fun setSchedulePermission(id: Long, enabled: Boolean) {
+        request("admin.toggleSchedulePermission", JSONObject()
+            .put("id", id).put("canSchedule", if (enabled) 1 else 0), true)
+    }
+
+    fun updateSettings(settings: Settings) {
+        request("settings.batchUpdate", JSONObject()
+            .put("siteTitle", settings.siteTitle).put("subtitle", settings.subtitle)
+            .put("noticeText", settings.noticeText).put("firstWeekDate", settings.firstWeekDate), true)
+    }
+
+    fun listBlocked(): List<BlockedRule> {
+        val arr = request("blocked.list", null, false) as? JSONArray ?: return emptyList()
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val weekArray = o.optJSONArray("weekLabels") ?: JSONArray()
+            BlockedRule(
+                id = o.optLong("id"), room = o.optString("room"),
+                weekday = o.optString("weekday"), period = o.optString("period"),
+                weekLabels = List(weekArray.length()) { weekArray.optString(it) },
+            )
+        }
+    }
+
+    fun createBlocked(rooms: List<String>, weekdays: List<String>, periods: List<String>, weeks: List<String>): Int {
+        val res = obj(request("blocked.create", JSONObject()
+            .put("rooms", JSONArray(rooms)).put("weekdays", JSONArray(weekdays))
+            .put("periods", JSONArray(periods)).put("weekLabels", JSONArray(weeks)), true))
+        return res.optInt("count")
+    }
+
+    fun deleteBlocked(id: Long) {
+        request("blocked.delete", JSONObject().put("id", id), true)
+    }
+
+    fun clearBlocked() {
+        request("blocked.clearAll", JSONObject(), true)
+    }
+
+    fun listSummary(): List<SummaryItem> {
+        val arr = request("summary.list", null, false) as? JSONArray ?: return emptyList()
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            SummaryItem(
+                teacherName = o.optString("teacherName"), courseName = o.optString("courseName"),
+                classInfo = o.optString("classInfo"), weekRange = o.optString("weekRange"),
+                headCount = o.optInt("headCount"), studentCount = o.optInt("studentCount"),
+                hours = o.optInt("hours"), personHours = o.optInt("personHours"),
+                phone = o.optString("phone"),
+            )
+        }
+    }
+
+    fun downloadBackup(): JSONObject = request("backup.download", null, false) as? JSONObject
+        ?: throw ApiException("备份数据为空")
+
+    fun restoreBackup(backup: JSONObject) {
+        request("backup.restore", backup, true)
+    }
+
+    fun clearAllCourses() {
+        request("admin.clearAllCourses", JSONObject(), true)
+    }
 }
 
 /** 解析后端冲突错误：__CONFLICTS__[...]__END__\n描述 */

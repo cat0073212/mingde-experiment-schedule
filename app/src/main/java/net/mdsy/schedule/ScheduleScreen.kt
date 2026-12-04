@@ -40,6 +40,7 @@ fun ScheduleScreen(
     loading: Boolean,
     canSchedule: Boolean,
     isAdmin: Boolean,
+    isAssistant: Boolean = false,
     onSelect: (Course) -> Unit,
     onQuickCreate: (QuickCreatePrefill) -> Unit,
 ) {
@@ -52,7 +53,7 @@ fun ScheduleScreen(
     val weekLabel = "第${week}周"
     val today = Const.todayWeekday()
     val todayDate = java.time.LocalDate.now()
-    val todayCourses = Const.coursesOn(courses, settings, teacherName, todayDate)
+    val todayCourses = Const.coursesOn(courses, settings, if (isAssistant) null else teacherName, todayDate)
     val canQuickCreate = canSchedule && (isAdmin || room != "406")
     val weekListState = androidx.compose.foundation.lazy.rememberLazyListState()
 
@@ -116,7 +117,7 @@ fun ScheduleScreen(
         ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("今日课程", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = PrimaryDark)
+                    Text(if (isAssistant) "今日全体课程" else "今日课程", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = PrimaryDark)
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "${todayDate.monthValue}月${todayDate.dayOfMonth}日 $today",
@@ -138,7 +139,8 @@ fun ScheduleScreen(
                                     fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextMain,
                                 )
                                 Text(
-                                    "${course.room}机房 · ${course.classInfo} · ${Const.formatWeeks(course.weekLabels)}" +
+                                    (if (isAssistant) "${course.teacherName} · " else "") +
+                                        "${course.room}机房 · ${course.classInfo} · ${Const.formatWeeks(course.weekLabels)}" +
                                         if (course.studentCount > 0) " · ${course.studentCount}人" else "",
                                     fontSize = 11.sp, color = TextSub, lineHeight = 15.sp,
                                 )

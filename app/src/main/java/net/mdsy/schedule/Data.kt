@@ -13,6 +13,7 @@ data class User(
     val canSchedule: Int = 1,
 ) {
     val isAdmin get() = role == "admin"
+    val isAssistant get() = employeeId == "112233"
 }
 
 data class Course(
@@ -87,21 +88,38 @@ object Const {
     fun todayWeekday(): String = WEEKDAYS[LocalDate.now().dayOfWeek.value - 1]
 
     fun coursesOn(
-        courses: List<Course>, settings: Settings, teacherName: String, date: LocalDate,
+        courses: List<Course>, settings: Settings, teacherName: String?, date: LocalDate,
     ): List<Course> {
         val week = weekOn(settings.firstWeekDate, date)
         val weekday = WEEKDAYS[date.dayOfWeek.value - 1]
         val weekLabel = week?.let { "第${it}周" }
         return courses.filter {
-            it.teacherName == teacherName && it.weekday == weekday &&
+            (teacherName == null || it.teacherName == teacherName) && it.weekday == weekday &&
                 (weekLabel == null || weekLabel in it.weekLabels)
         }.sortedWith(compareBy(
             { PERIODS.indexOf(it.period) },
+            { if (teacherName == null) it.teacherName else "" },
             { it.room },
             { it.courseName },
         ))
     }
 }
+
+data class AdminUser(
+    val id: Long, val name: String, val employeeId: String, val phone: String,
+    val role: String, val canSchedule: Int,
+)
+
+data class BlockedRule(
+    val id: Long, val room: String, val weekday: String, val period: String,
+    val weekLabels: List<String>,
+)
+
+data class SummaryItem(
+    val teacherName: String, val courseName: String, val classInfo: String,
+    val weekRange: String, val headCount: Int, val studentCount: Int,
+    val hours: Int, val personHours: Int, val phone: String,
+)
 
 fun jsonToUser(obj: JSONObject): User = User(
     id = obj.optLong("id"),
