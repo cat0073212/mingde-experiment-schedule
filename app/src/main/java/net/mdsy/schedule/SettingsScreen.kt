@@ -220,15 +220,10 @@ private fun AboutScreen(onBack: () -> Unit) {
                             onClick = { openUrl(url) }, modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text(
-                                when (index) {
-                                    0 -> "大陆加速下载（线路一）"
-                                    1 -> "大陆加速下载（线路二）"
-                                    else -> "GitHub 官方下载"
-                                }
-                            )
+                            Text(updateSourceLabel(url) + if (index == 0) "（推荐）" else "")
                         }
                     }
+                    Text("若下载缓慢或中断，请换用另一条线路。", color = TextFaint, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
                     if (info.sha256.isNotBlank()) {
                         Spacer(Modifier.height(8.dp))
                         Text("APK SHA-256\n${info.sha256}", color = TextFaint, fontSize = 10.sp, lineHeight = 15.sp)
@@ -236,8 +231,8 @@ private fun AboutScreen(onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            TextButton(onClick = { openUrl("https://ghfast.top/${UpdateChecker.releasePageUrl}") }) {
-                Text("打开大陆加速发布页", color = Primary)
+            TextButton(onClick = { openUrl(UpdateChecker.releasePageUrl) }) {
+                Text("打开 GitHub 发布页", color = Primary)
             }
             Spacer(Modifier.height(24.dp))
         }

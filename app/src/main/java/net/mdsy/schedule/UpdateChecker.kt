@@ -12,6 +12,13 @@ data class UpdateInfo(
     val apkUrls: List<String>,
 )
 
+/** 根据真实下载地址显示线路名称，避免仅按列表顺序误标。 */
+fun updateSourceLabel(url: String): String = when {
+    url.contains("ghfast.top", ignoreCase = true) -> "ghfast 备用线路"
+    url.contains("gh-proxy.com", ignoreCase = true) -> "gh-proxy 备用线路"
+    else -> "GitHub 官方线路"
+}
+
 object UpdateChecker {
     private const val REPOSITORY = "cat0073212/mingde-experiment-schedule"
     private const val RELEASE = "android-latest"
@@ -21,24 +28,29 @@ object UpdateChecker {
 
     val releasePageUrl = "https://github.com/$REPOSITORY/releases"
 
+    // 2026-12-04 实测官方最快；加速线路作为备用，避免默认落在较慢线路上。
     private val metadataUrls = listOf(
-        "https://gh-proxy.com/$OFFICIAL_METADATA",
-        "https://ghfast.top/$OFFICIAL_METADATA",
         OFFICIAL_METADATA,
+        "https://ghfast.top/$OFFICIAL_METADATA",
+        "https://gh-proxy.com/$OFFICIAL_METADATA",
     )
 
     fun check(): UpdateInfo {
         var lastError: Exception? = null
         for (url in metadataUrls) {
+            var connection: HttpURLConnection? = null
             try {
-                val connection = URL(url).openConnection() as HttpURLConnection
-                connection.connectTimeout = 8000
-                connection.readTimeout = 10000
-                connection.instanceFollowRedirects = true
-                connection.setRequestProperty("Accept", "application/json")
-                connection.setRequestProperty("User-Agent", "MingDeSchedule-Android")
+                // 防止代理长期缓存 latest.json，导致旧版本误判“已是最新”。
+                val freshUrl = "$url?update=${System.currentTimeMillis()}"
+                connection = (URL(freshUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 6000
+                    readTimeout = 8000
+                    instanceFollowRedirects = true
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Cache-Control", "no-cache")
+                    setRequestProperty("User-Agent", "MingDeSchedule-Android")
+                }
                 val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                connection.disconnect()
                 val json = JSONObject(body)
                 val urls = json.getJSONArray("apkUrls")
                 return UpdateInfo(
@@ -50,6 +62,8 @@ object UpdateChecker {
                 )
             } catch (e: Exception) {
                 lastError = e
+            } finally {
+                connection?.disconnect()
             }
         }
         throw lastError ?: IllegalStateException("无法连接更新服务器")
