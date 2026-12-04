@@ -121,7 +121,7 @@ fun MyCoursesScreen(
 
         item {
             Text(
-                "明德实验排课 · 安卓版\n明德书院实践教学中心 · 与电脑端数据实时同步",
+                "明德实验排课\n明德书院实践教学中心 · 与电脑端数据实时同步",
                 fontSize = 11.sp, color = Color(0xFFCBD5E1), textAlign = TextAlign.Center, lineHeight = 17.sp,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
             )

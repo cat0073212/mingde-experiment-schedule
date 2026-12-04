@@ -251,10 +251,13 @@ fun MainScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    Surface(color = Primary, shape = RoundedCornerShape(10.dp)) {
-                        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.DateRange, contentDescription = null, tint = Color.White, modifier = Modifier.size(19.dp))
-                        }
+                    Surface(shape = RoundedCornerShape(10.dp)) {
+                        androidx.compose.foundation.Image(
+                            painter = androidx.compose.ui.res.painterResource(R.mipmap.ic_launcher),
+                            contentDescription = "实践教学中心图标",
+                            modifier = Modifier.size(34.dp),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        )
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
@@ -263,7 +266,7 @@ fun MainScreen(
                             color = TextMain, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            "${settings.subtitle} · 安卓版", fontSize = 11.sp, color = TextFaint,
+                            settings.subtitle, fontSize = 11.sp, color = TextFaint,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }

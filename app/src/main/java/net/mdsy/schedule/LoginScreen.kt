@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
@@ -47,17 +46,19 @@ fun LoginScreen(onSuccess: (String, User) -> Unit) {
         Surface(
             modifier = Modifier.size(64.dp),
             shape = RoundedCornerShape(16.dp),
-            color = Primary,
             shadowElevation = 8.dp,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.DateRange, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
-            }
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(R.mipmap.ic_launcher),
+                contentDescription = "实践教学中心图标",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            )
         }
         Spacer(Modifier.height(16.dp))
         Text("明德书院实践教学中心", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextMain)
         Spacer(Modifier.height(6.dp))
-        Text("排课软件 · 安卓版", fontSize = 14.sp, color = TextSub)
+        Text("排课软件", fontSize = 14.sp, color = TextSub)
         Spacer(Modifier.height(32.dp))
 
         Card(
