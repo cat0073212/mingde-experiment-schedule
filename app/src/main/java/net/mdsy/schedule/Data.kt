@@ -14,6 +14,7 @@ data class User(
 ) {
     val isAdmin get() = role == "admin"
     val isAssistant get() = employeeId == "112233"
+    val showAllTeacherCourses get() = isAssistant || (!isAdmin && canSchedule != 1)
 }
 
 data class Course(

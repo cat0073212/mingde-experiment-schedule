@@ -103,14 +103,25 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 val prefs = context.getSharedPreferences("auth", Context.MODE_PRIVATE)
                 val token = prefs.getString("token", null)
-                val teacherName = prefs.getString("user_name", null)
-                val assistant = prefs.getString("user_employee_id", null) == "112233"
-                if (!token.isNullOrBlank() && !teacherName.isNullOrBlank()) {
+                val storedTeacherName = prefs.getString("user_name", null)
+                val storedAllTeachers = prefs.getString("user_employee_id", null) == "112233" ||
+                    (prefs.getString("user_role", "teacher") != "admin" && prefs.getInt("user_can_schedule", 1) != 1)
+                if (!token.isNullOrBlank() && !storedTeacherName.isNullOrBlank()) {
                     Api.token = token
+                    // 每次提醒前重新读取账号权限，管理员关闭排课后无需教师重新登录即可生效。
+                    val currentUser = runCatching { Api.me() }.getOrNull()
+                    val teacherName = currentUser?.name ?: storedTeacherName
+                    val allTeachers = currentUser?.showAllTeacherCourses ?: storedAllTeachers
+                    currentUser?.let { current ->
+                        prefs.edit().putString("user_name", current.name)
+                            .putString("user_employee_id", current.employeeId)
+                            .putString("user_role", current.role)
+                            .putInt("user_can_schedule", current.canSchedule).apply()
+                    }
                     val courses = Api.listCourses()
                     val settings = runCatching { Api.getSettings() }.getOrElse { Settings() }
-                    val daily = Const.coursesOn(courses, settings, if (assistant) null else teacherName, targetDate)
-                    showCourseNotification(context, kind, targetDate, daily, assistant)
+                    val daily = Const.coursesOn(courses, settings, if (allTeachers) null else teacherName, targetDate)
+                    showCourseNotification(context, kind, targetDate, daily, allTeachers)
                 }
             } catch (e: Exception) {
                 showFailureNotification(context, kind)
@@ -121,25 +132,43 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     private fun showCourseNotification(
-        context: Context, kind: String, date: LocalDate, courses: List<Course>, assistant: Boolean,
+        context: Context, kind: String, date: LocalDate, courses: List<Course>, allTeachers: Boolean,
     ) {
         val today = kind == ReminderScheduler.KIND_TODAY
         val weekday = Const.WEEKDAYS[date.dayOfWeek.value - 1]
         val dateLabel = "${date.monthValue}月${date.dayOfMonth}日 ${Const.WEEKDAY_SHORT[weekday]}"
         val title = (if (today) "今日" else "明日") +
-            (if (assistant) "全体教师课程提醒 · " else "课程提醒 · ") + dateLabel
-        val body = if (courses.isEmpty()) {
+            (if (allTeachers) "全体教师课程提醒 · " else "课程提醒 · ") + dateLabel
+        val body: CharSequence = if (courses.isEmpty()) {
             (if (today) "今天" else "明天") + "没有课程安排"
         } else {
-            courses.joinToString("\n\n") { course ->
+            val builder = android.text.SpannableStringBuilder()
+            courses.forEachIndexed { index, course ->
+                if (index > 0) builder.append("\n\n")
                 val count = if (course.studentCount > 0) " · ${course.studentCount}人" else ""
-                val teacher = if (assistant) "${course.teacherName}｜" else ""
-                "${Const.PERIOD_SHORT[course.period]}｜$teacher${course.courseName}\n" +
-                    "${course.room}机房 · ${course.classInfo}$count\n${Const.formatWeeks(course.weekLabels)}"
+                val teacher = if (allTeachers) "${course.teacherName}｜" else ""
+                builder.append("${Const.PERIOD_SHORT[course.period]}｜$teacher${course.courseName}")
+                if (allTeachers) {
+                    builder.append(" · ")
+                    val roomStart = builder.length
+                    builder.append("${course.room}机房")
+                    builder.setSpan(
+                        android.text.style.RelativeSizeSpan(1.35f), roomStart, builder.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                    builder.setSpan(
+                        android.text.style.StyleSpan(android.graphics.Typeface.BOLD), roomStart, builder.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                    builder.append("\n${course.classInfo}$count\n${Const.formatWeeks(course.weekLabels)}")
+                } else {
+                    builder.append("\n${course.room}机房 · ${course.classInfo}$count\n${Const.formatWeeks(course.weekLabels)}")
+                }
             }
+            builder
         }
         val teacherCount = courses.map { it.teacherName }.distinct().size
-        val summary = if (courses.isEmpty()) body else if (assistant)
+        val summary = if (courses.isEmpty()) body.toString() else if (allTeachers)
             "共${courses.size}门课程、${teacherCount}位教师，展开查看全部安排"
         else "共${courses.size}门课程，展开查看全部安排"
         notify(context, if (today) 4201 else 4202, title, summary, body)
@@ -151,7 +180,7 @@ class ReminderReceiver : BroadcastReceiver() {
         notify(context, if (kind == ReminderScheduler.KIND_TODAY) 4201 else 4202, title, body, body)
     }
 
-    private fun notify(context: Context, id: Int, title: String, summary: String, body: String) {
+    private fun notify(context: Context, id: Int, title: String, summary: String, body: CharSequence) {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return

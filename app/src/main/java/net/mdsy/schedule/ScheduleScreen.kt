@@ -40,7 +40,7 @@ fun ScheduleScreen(
     loading: Boolean,
     canSchedule: Boolean,
     isAdmin: Boolean,
-    isAssistant: Boolean = false,
+    showAllTeachers: Boolean = false,
     onSelect: (Course) -> Unit,
     onQuickCreate: (QuickCreatePrefill) -> Unit,
 ) {
@@ -53,7 +53,7 @@ fun ScheduleScreen(
     val weekLabel = "第${week}周"
     val today = Const.todayWeekday()
     val todayDate = java.time.LocalDate.now()
-    val todayCourses = Const.coursesOn(courses, settings, if (isAssistant) null else teacherName, todayDate)
+    val todayCourses = Const.coursesOn(courses, settings, if (showAllTeachers) null else teacherName, todayDate)
     val canQuickCreate = canSchedule && (isAdmin || room != "406")
     val weekListState = androidx.compose.foundation.lazy.rememberLazyListState()
 
@@ -117,7 +117,7 @@ fun ScheduleScreen(
         ) {
             Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (isAssistant) "今日全体课程" else "今日课程", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = PrimaryDark)
+                    Text(if (showAllTeachers) "今日全体课程" else "今日课程", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = PrimaryDark)
                     Spacer(Modifier.width(8.dp))
                     Text(
                         "${todayDate.monthValue}月${todayDate.dayOfMonth}日 $today",
@@ -134,13 +134,28 @@ fun ScheduleScreen(
                     ) {
                         todayCourses.forEach { course ->
                             Column(Modifier.padding(vertical = 3.dp)) {
+                                if (showAllTeachers) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "${Const.PERIOD_SHORT[course.period]}｜${course.courseName}",
+                                            fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextMain,
+                                            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            "${course.room}机房", fontSize = 18.sp, lineHeight = 21.sp,
+                                            fontWeight = FontWeight.Bold, color = PrimaryDark,
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        "${Const.PERIOD_SHORT[course.period]}｜${course.courseName}",
+                                        fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextMain,
+                                    )
+                                }
                                 Text(
-                                    "${Const.PERIOD_SHORT[course.period]}｜${course.courseName}",
-                                    fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextMain,
-                                )
-                                Text(
-                                    (if (isAssistant) "${course.teacherName} · " else "") +
-                                        "${course.room}机房 · ${course.classInfo} · ${Const.formatWeeks(course.weekLabels)}" +
+                                    (if (showAllTeachers) "${course.teacherName} · " else "${course.room}机房 · ") +
+                                        "${course.classInfo} · ${Const.formatWeeks(course.weekLabels)}" +
                                         if (course.studentCount > 0) " · ${course.studentCount}人" else "",
                                     fontSize = 11.sp, color = TextSub, lineHeight = 15.sp,
                                 )

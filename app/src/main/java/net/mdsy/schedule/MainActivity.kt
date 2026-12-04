@@ -102,14 +102,16 @@ fun AppRoot(themeMode: String, onThemeModeChange: (String) -> Unit) {
         user == null -> LoginScreen(onSuccess = { token, u ->
             Api.token = token
             prefs.edit().putString("token", token).putString("user_name", u.name)
-                .putString("user_employee_id", u.employeeId).apply()
+                .putString("user_employee_id", u.employeeId).putString("user_role", u.role)
+                .putInt("user_can_schedule", u.canSchedule).apply()
             user = u
         })
         else -> MainScreen(
             user = user!!, themeMode = themeMode, onThemeModeChange = onThemeModeChange,
             onLogout = {
                 Api.token = null
-                prefs.edit().remove("token").remove("user_name").remove("user_employee_id").apply()
+                prefs.edit().remove("token").remove("user_name").remove("user_employee_id")
+                    .remove("user_role").remove("user_can_schedule").apply()
                 user = null
             },
         )
@@ -146,10 +148,12 @@ fun MainScreen(
         ActivityResultContracts.RequestPermission()
     ) { /* 无论是否授权都保留每日调度，授权后自动生效 */ }
 
-    LaunchedEffect(user.employeeId) {
+    LaunchedEffect(user.employeeId, user.role, user.canSchedule) {
         context.getSharedPreferences("auth", Context.MODE_PRIVATE).edit()
             .putString("user_name", user.name)
-            .putString("user_employee_id", user.employeeId).apply()
+            .putString("user_employee_id", user.employeeId)
+            .putString("user_role", user.role)
+            .putInt("user_can_schedule", user.canSchedule).apply()
         ReminderScheduler.scheduleDaily(context)
         if (ReminderScheduler.isEnabled(context) && Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -360,7 +364,7 @@ fun MainScreen(
             when (tab) {
                 0 -> ScheduleScreen(
                     courses = courses, settings = settings, teacherName = user.name, loading = loading,
-                    canSchedule = canSchedule, isAdmin = user.isAdmin, isAssistant = user.isAssistant,
+                    canSchedule = canSchedule, isAdmin = user.isAdmin, showAllTeachers = user.showAllTeacherCourses,
                     onSelect = { selected = it },
                     onQuickCreate = { openCreate(it) },
                 )
