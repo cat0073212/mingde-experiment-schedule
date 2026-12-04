@@ -53,6 +53,11 @@ fun SettingsScreen(
         ActivityResultContracts.RequestPermission()
     ) { }
 
+    if (showHelp) {
+        HelpScreen(onBack = { showHelp = false })
+        return
+    }
+
     if (showAbout) {
         AboutScreen(onBack = { showAbout = false })
         return
@@ -118,7 +123,7 @@ fun SettingsScreen(
 
         SettingsGroup("支持") {
             SettingsRow(
-                Icons.Default.Info, "帮助与反馈", "使用教程将在后续版本补充",
+                Icons.Default.Info, "帮助与反馈", "三类身份教程、常见问题搜索与微信反馈",
                 onClick = { showHelp = true },
             )
             val info = remember {
@@ -131,22 +136,6 @@ fun SettingsScreen(
         }
             Spacer(Modifier.height(24.dp))
         }
-    }
-
-    if (showHelp) {
-        AlertDialog(
-            onDismissRequest = { showHelp = false },
-            title = { Text("帮助与反馈") },
-            text = {
-                Text(
-                    "使用教程正在整理，将在后续版本中加入。\n\n" +
-                        "目前可在课表页查看课程、快捷排课和调整课程；每日课程提醒与外观可在设置中管理。\n\n" +
-                        "如需反馈问题，请联系明德书院实践教学中心管理员。",
-                    color = TextSub, lineHeight = 21.sp,
-                )
-            },
-            confirmButton = { TextButton(onClick = { showHelp = false }) { Text("我知道了") } },
-        )
     }
 }
 
