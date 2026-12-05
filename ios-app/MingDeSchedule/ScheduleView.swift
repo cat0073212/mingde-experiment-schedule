@@ -84,7 +84,7 @@ struct ScheduleView: View {
                     roomSelector
                     grid
                     Text("\(selectedRoom)机房 · 第\(selectedWeek)周 · 共\(roomCourses.count)门课" + (canQuickCreate ? "，点空白格可快速排课" : ""))
-                        .font(.system(size: 10))
+                        .mdFont(size: 10)
                         .foregroundStyle(Color.secondary)
                         .frame(maxWidth: .infinity, alignment: .center)
                         .padding(.horizontal, 12)
@@ -126,7 +126,7 @@ struct ScheduleView: View {
                             Spacer()
                             Image(systemName: noticeOpen ? "chevron.up" : "chevron.down")
                         }
-                        .font(.subheadline)
+                        .mdFont(size: 15)
                         .foregroundStyle(Color(red: 0.70, green: 0.33, blue: 0.02))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
@@ -137,10 +137,11 @@ struct ScheduleView: View {
                     .accessibilityHint(noticeOpen ? "点击收起排课须知" : "点击展开排课须知")
                     if noticeOpen {
                         Text(notice)
-                            .font(.caption)
+                            .mdFont(size: 12)
                             .lineSpacing(5)
                             .foregroundStyle(Color(red: 0.57, green: 0.25, blue: 0.02))
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 14)
                             .padding(.bottom, 10)
                     }
@@ -148,6 +149,7 @@ struct ScheduleView: View {
                 .background(Color(red: 1.0, green: 0.984, blue: 0.922), in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.22), lineWidth: 1))
                 .padding(.horizontal, 12)
+                .layoutPriority(2)
             }
         }
     }
@@ -156,17 +158,17 @@ struct ScheduleView: View {
         VStack(spacing: 5) {
             HStack {
                 Text(store.user?.showAllTeacherCourses == true ? "今日全体课程" : "今日课程")
-                    .font(.subheadline.bold()).foregroundStyle(Color.mdBlueDark)
+                    .mdFont(size: 15, weight: .bold).foregroundStyle(Color.mdBlueDark)
                 Text(Date(), format: .dateTime.month().day().weekday())
-                    .font(.caption2).foregroundStyle(Color.secondary)
+                    .mdFont(size: 11).foregroundStyle(Color.secondary)
                 Spacer()
-                Text("共\(todayCourses.count)门").font(.caption2).foregroundStyle(Color.mdBlue)
+                Text("共\(todayCourses.count)门").mdFont(size: 11).foregroundStyle(Color.mdBlue)
             }
             if store.loading && store.courses.isEmpty {
-                Text("今日课程加载中…").font(.caption).foregroundStyle(Color.secondary)
+                Text("今日课程加载中…").mdFont(size: 12).foregroundStyle(Color.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if todayCourses.isEmpty {
-                Text("今天没有课程安排").font(.caption).foregroundStyle(Color.secondary)
+                Text("今天没有课程安排").mdFont(size: 12).foregroundStyle(Color.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ScrollView {
@@ -206,7 +208,9 @@ struct ScheduleView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 2)
             }
+            .frame(maxWidth: .infinity)
             .frame(height: 36)
+            .clipped()
             .task(id: store.settings.firstWeekDate) {
                 guard let week = currentWeek else { return }
                 selectedWeek = week
@@ -241,14 +245,16 @@ struct ScheduleView: View {
                         exam: exam,
                         compact: true
                     ) { selectedRoom = room }
-                    .frame(width: 32, height: 38)
+                    .frame(width: 56, height: 42)
                     .accessibilityLabel("\(room)机房，\(ScheduleConstants.roomSeats[room] ?? 0)座\(exam ? "，考试机房" : "")")
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 2)
         }
-        .frame(height: 42)
+        .frame(maxWidth: .infinity)
+        .frame(height: 46)
+        .clipped()
     }
 
     private var grid: some View {
@@ -259,7 +265,7 @@ struct ScheduleView: View {
                     Color.clear.frame(width: 38, height: 30)
                     ForEach(ScheduleConstants.weekdayShort.indices, id: \.self) { index in
                         Text(ScheduleConstants.weekdayShort[index])
-                            .font(.system(size: 11, weight: .medium))
+                            .mdFont(size: 11, weight: .medium)
                             .foregroundStyle(index == ScheduleConstants.weekdayIndex(Date()) ? Color.mdBlue : Color.secondary)
                             .frame(width: dayWidth, height: 30)
                             .background(index == ScheduleConstants.weekdayIndex(Date()) ? Color.mdBlue.opacity(0.08) : Color.mdBackground.opacity(0.45))
@@ -271,7 +277,7 @@ struct ScheduleView: View {
                         ForEach(ScheduleConstants.periods.indices, id: \.self) { periodIndex in
                             HStack(spacing: 0) {
                                 Text(ScheduleConstants.periodShort[periodIndex])
-                                    .font(.system(size: 10))
+                                    .mdFont(size: 10)
                                     .multilineTextAlignment(.center)
                                     .foregroundStyle(Color.secondary)
                                     .frame(width: 38, height: 58)
@@ -311,12 +317,12 @@ struct ScheduleView: View {
                 if let course {
                     VStack(spacing: 2) {
                         Text(course.courseName)
-                            .font(.system(size: 10, weight: .semibold))
+                            .mdFont(size: 10, weight: .semibold)
                             .lineLimit(2)
                             .minimumScaleFactor(0.72)
                             .multilineTextAlignment(.center)
                         Text(matches.count > 1 ? "\(matches.count)门课程" : course.teacherName)
-                            .font(.system(size: 8))
+                            .mdFont(size: 8)
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                     }
@@ -324,7 +330,7 @@ struct ScheduleView: View {
                     .padding(1)
                 } else if canQuickCreate {
                     Image(systemName: "plus")
-                        .font(.system(size: 12))
+                        .mdFont(size: 12)
                         .foregroundStyle(Color.secondary.opacity(0.28))
                 }
             }
@@ -357,7 +363,7 @@ struct ScheduleView: View {
             .padding(.horizontal, 12)
 
             Text("第\(selectedWeek)周共\(listCourses.count)门课程")
-                .font(.caption).foregroundStyle(Color.secondary)
+                .mdFont(size: 12).foregroundStyle(Color.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14)
 
@@ -399,9 +405,9 @@ private struct ScheduleWeekChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Text("\(week)周").font(.system(size: 13, weight: .medium))
+                Text("\(week)周").mdFont(size: 13, weight: .medium)
                 if current && selected {
-                    Text("本周").font(.system(size: 10)).opacity(0.85)
+                    Text("本周").mdFont(size: 10).opacity(0.85)
                 } else if current {
                     Circle().fill(Color.red.opacity(0.65)).frame(width: 6, height: 6)
                 }
@@ -431,17 +437,17 @@ private struct TodayCourseRow: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 7) {
                 Text("\(shortPeriod)｜\(course.courseName)")
-                    .font(.system(size: 13, weight: .medium))
+                    .mdFont(size: 13, weight: .medium)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if showAll {
                     Text("\(course.room)机房")
-                        .font(.system(size: 18, weight: .bold))
+                        .mdFont(size: 18, weight: .bold)
                         .foregroundStyle(Color.mdBlueDark)
                 }
             }
             Text(detail)
-                .font(.system(size: 11))
+                .mdFont(size: 11)
                 .foregroundStyle(Color.secondary)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -475,7 +481,7 @@ struct CourseDetailView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(course.courseName).font(.title2.bold()).foregroundStyle(course.isExam ? Color.mdExam : Color.primary)
+                    Text(course.courseName).mdFont(size: 22, weight: .bold).foregroundStyle(course.isExam ? Color.mdExam : Color.primary)
                     Text(course.classInfo).foregroundStyle(Color.secondary)
                 }
                 .padding(.vertical, 6)
@@ -520,6 +526,6 @@ private struct DetailLine: View {
             Spacer()
             Text(value).multilineTextAlignment(.trailing)
         }
-        .font(.subheadline)
+        .mdFont(size: 15)
     }
 }

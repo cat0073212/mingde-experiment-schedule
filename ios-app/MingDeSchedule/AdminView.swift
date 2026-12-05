@@ -65,7 +65,7 @@ private struct AdminSettingsPanel: View {
                     AdminField(title: "系统标题", text: $settings.siteTitle)
                     AdminField(title: "副标题", text: $settings.subtitle)
                     Text("排课须知（所有用户可见）")
-                        .font(.caption).foregroundStyle(Color.secondary)
+                        .mdFont(size: 12).foregroundStyle(Color.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     TextEditor(text: $settings.noticeText)
                         .frame(minHeight: 140)
@@ -171,9 +171,9 @@ private struct AdminUsersPanel: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(user.name + (user.isAdmin ? "（管理员）" : "")).font(.headline)
+                                    Text(user.name + (user.isAdmin ? "（管理员）" : "")).mdFont(size: 17, weight: .semibold)
                                     Text("\(user.employeeId) · \(user.phone.isEmpty ? "未填手机号" : user.phone)")
-                                        .font(.caption).foregroundStyle(Color.secondary)
+                                        .mdFont(size: 12).foregroundStyle(Color.secondary)
                                 }
                                 Spacer()
                                 Button { editor = .edit(user) } label: { Image(systemName: "square.and.pencil") }
@@ -188,7 +188,7 @@ private struct AdminUsersPanel: View {
                                     get: { user.canSchedule == 1 },
                                     set: { enabled in Task { await setPermission(user, enabled: enabled) } }
                                 ))
-                                .font(.subheadline)
+                                .mdFont(size: 15)
                                 .disabled(busy)
                             }
                         }
@@ -331,7 +331,7 @@ private struct AdminBlockedPanel: View {
             VStack(spacing: 14) {
                 AdminCard(title: "添加禁止排课条件") {
                     Text("所选组合将禁止教师排课；管理员仍可排课。机房、星期、节次和周次均可多选。")
-                        .font(.caption).foregroundStyle(Color.secondary)
+                        .mdFont(size: 12).foregroundStyle(Color.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     BlockSelector(title: "机房", options: ScheduleConstants.rooms, labels: ScheduleConstants.rooms, selected: $rooms)
                     BlockSelector(title: "星期", options: ScheduleConstants.weekdays, labels: ScheduleConstants.weekdayShort, selected: $weekdays)
@@ -356,15 +356,15 @@ private struct AdminBlockedPanel: View {
                     if loading {
                         HStack { ProgressView(); Text("正在加载禁排规则…") }
                     } else if rules.isEmpty {
-                        Text("暂无禁排规则").font(.subheadline).foregroundStyle(Color.secondary)
+                        Text("暂无禁排规则").mdFont(size: 15).foregroundStyle(Color.secondary)
                     } else {
                         ForEach(rules) { rule in
                             HStack(alignment: .top) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text("\(rule.room) · \(rule.weekday) · \(shortPeriod(rule.period))")
-                                        .font(.subheadline.bold())
+                                        .mdFont(size: 15, weight: .bold)
                                     Text(sortedWeeks(rule.weekLabels).joined(separator: "、"))
-                                        .font(.caption).foregroundStyle(Color.secondary)
+                                        .mdFont(size: 12).foregroundStyle(Color.secondary)
                                 }
                                 Spacer()
                                 Button(role: .destructive) { Task { await remove(rule) } } label: {
@@ -467,10 +467,10 @@ private struct BlockSelector: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text("\(title)（已选\(selected.count)项）").font(.caption).foregroundStyle(Color.secondary)
+                Text("\(title)（已选\(selected.count)项）").mdFont(size: 12).foregroundStyle(Color.secondary)
                 Spacer()
-                Button("全选") { selected = Set(options) }.font(.caption)
-                Button("清空") { selected = [] }.font(.caption)
+                Button("全选") { selected = Set(options) }.mdFont(size: 12)
+                Button("清空") { selected = [] }.mdFont(size: 12)
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                 ForEach(options.indices, id: \.self) { index in
@@ -493,7 +493,7 @@ private struct AdminSummaryPanel: View {
         List {
             Section {
                 Text("按教师与课程汇总 · 共 \(rows.count) 个课头组合")
-                    .font(.subheadline).foregroundStyle(Color.secondary)
+                    .mdFont(size: 15).foregroundStyle(Color.secondary)
                 if let error { Text(error).foregroundStyle(Color.mdExam) }
             }
             if loading {
@@ -504,13 +504,13 @@ private struct AdminSummaryPanel: View {
                 Section {
                     ForEach(rows) { row in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(row.courseName).font(.headline)
-                            Text("\(row.teacherName) · \(row.classInfo)").font(.subheadline).foregroundStyle(Color.mdBlue)
-                            Text("周次：\(row.weekRange)").font(.caption).foregroundStyle(Color.secondary)
+                            Text(row.courseName).mdFont(size: 17, weight: .semibold)
+                            Text("\(row.teacherName) · \(row.classInfo)").mdFont(size: 15).foregroundStyle(Color.mdBlue)
+                            Text("周次：\(row.weekRange)").mdFont(size: 12).foregroundStyle(Color.secondary)
                             Text("课头 \(row.headCount) · 人数 \(row.studentCount) · 学时 \(row.hours) · 人时 \(row.personHours)")
-                                .font(.caption)
+                                .mdFont(size: 12)
                             if !row.phone.isEmpty {
-                                Text("联系电话：\(row.phone)").font(.caption2).foregroundStyle(Color.secondary)
+                                Text("联系电话：\(row.phone)").mdFont(size: 11).foregroundStyle(Color.secondary)
                             }
                         }
                         .padding(.vertical, 6)
@@ -558,14 +558,14 @@ private struct AdminBackupPanel: View {
             } else {
                 VStack(spacing: 14) {
                     Label("备份包含用户资料及密码哈希，请妥善保管，不要上传到公开群组或不可信平台。", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(Color.primary)
+                        .mdFont(size: 12).foregroundStyle(Color.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
                         .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 11))
 
                     AdminCard(title: "导出完整备份") {
                         Text("包含用户、课程、周次、界面设置及禁排规则。")
-                            .font(.caption).foregroundStyle(Color.secondary)
+                            .mdFont(size: 12).foregroundStyle(Color.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button(action: exportBackup) {
                             Text(busy ? "处理中…" : "生成完整备份")
@@ -587,10 +587,10 @@ private struct AdminBackupPanel: View {
                         if let backup {
                             let content = backup["data"] as? [String: Any]
                             Text("备份内容：用户 \(count(content?["users"]))，课程 \(count(content?["courses"]))，设置 \(count(content?["settings"]))，禁排规则 \(count(content?["blockedSlots"]))")
-                                .font(.caption).foregroundStyle(Color.secondary)
+                                .mdFont(size: 12).foregroundStyle(Color.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Toggle("我确认覆盖当前系统中的全部对应数据", isOn: $confirmed)
-                                .font(.caption).foregroundStyle(Color.mdExam)
+                                .mdFont(size: 12).foregroundStyle(Color.mdExam)
                             Button(action: restore) {
                                 Text(busy ? "正在恢复，请勿关闭…" : "确认覆盖并恢复")
                                     .frame(maxWidth: .infinity).frame(height: 42)
@@ -601,7 +601,7 @@ private struct AdminBackupPanel: View {
 
                     AdminCard(title: "危险操作") {
                         Text("清空全部课程只删除课程及课程周次，不删除用户、设置和禁排规则。")
-                            .font(.caption).foregroundStyle(Color.secondary)
+                            .mdFont(size: 12).foregroundStyle(Color.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button("清空全部课程", role: .destructive) { confirmingClear = true }
                             .buttonStyle(.bordered).disabled(busy)
@@ -692,7 +692,7 @@ private struct AdminCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.headline)
+            Text(title).mdFont(size: 17, weight: .semibold)
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -707,7 +707,7 @@ private struct AdminField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption).foregroundStyle(Color.secondary)
+            Text(title).mdFont(size: 12).foregroundStyle(Color.secondary)
             TextField(title, text: $text)
                 .padding(11)
                 .background(Color.mdBackground, in: RoundedRectangle(cornerRadius: 9))
@@ -721,11 +721,11 @@ private struct AdminMessage: View {
 
     var body: some View {
         if let message {
-            Text(message).font(.caption).foregroundStyle(Color.mdBlue)
+            Text(message).mdFont(size: 12).foregroundStyle(Color.mdBlue)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         if let error {
-            Text(error).font(.caption).foregroundStyle(Color.mdExam)
+            Text(error).mdFont(size: 12).foregroundStyle(Color.mdExam)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

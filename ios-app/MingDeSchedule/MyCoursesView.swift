@@ -1,5 +1,12 @@
 import SwiftUI
 
+enum ProfileDestination: Hashable {
+    case settings
+    case admin
+    case help
+    case about
+}
+
 private enum MySheet: Identifiable {
     case detail(Course)
     case edit(Course)
@@ -13,6 +20,7 @@ private enum MySheet: Identifiable {
 
 struct MyCoursesView: View {
     @EnvironmentObject private var store: AppStore
+    @Binding var profilePath: [ProfileDestination]
     @State private var query = ""
     @State private var sheet: MySheet?
 
@@ -35,50 +43,50 @@ struct MyCoursesView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $profilePath) {
             VStack(spacing: 0) {
                 AppHeader(
                     title: store.user?.isAdmin == true ? "全部课程" : "我的课程",
                     subtitle: "\(store.user?.name ?? "") · \(store.user?.employeeId ?? "")"
-                ) {
-                    NavigationLink(destination: SettingsView()) {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 19, weight: .medium))
-                            .foregroundStyle(Color.primary)
-                            .frame(width: 38, height: 38)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("设置")
-                }
+                ) { EmptyView() }
 
                 List {
                     Section {
                         HStack(spacing: 13) {
                             Image(systemName: store.user?.isAdmin == true ? "person.badge.shield.checkmark.fill" : "person.circle.fill")
-                                .font(.system(size: 42)).foregroundStyle(Color.mdBlue)
+                                .mdFont(size: 42).foregroundStyle(Color.mdBlue)
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(store.user?.name ?? "").font(.title3.bold())
+                                Text(store.user?.name ?? "").mdFont(size: 20, weight: .bold)
                                 let role = store.user?.isAdmin == true ? "管理员" : (store.user?.isAssistant == true ? "课程助理" : "教师")
                                 Text("\(role) · 工号 \(store.user?.employeeId ?? "")")
-                                    .font(.caption).foregroundStyle(Color.secondary)
+                                    .mdFont(size: 12).foregroundStyle(Color.secondary)
                             }
+                            Spacer(minLength: 8)
+                            NavigationLink(value: ProfileDestination.settings) {
+                                Image(systemName: "gearshape")
+                                    .mdFont(size: 20, weight: .medium)
+                                    .foregroundStyle(Color.primary)
+                                    .frame(width: 40, height: 40)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("设置")
                         }
                         .padding(.vertical, 5)
                         if store.user?.isAdmin != true && store.user?.canSchedule != 1 {
                             Label("您的排课权限已被管理员关闭，当前仅可查看课表", systemImage: "eye")
-                                .font(.caption).foregroundStyle(.orange)
+                                .mdFont(size: 12).foregroundStyle(.orange)
                         }
                     }
 
                     if store.user?.isAdmin == true {
                         Section {
-                            NavigationLink(destination: AdminView()) {
+                            NavigationLink(value: ProfileDestination.admin) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Label("进入管理中心", systemImage: "person.badge.shield.checkmark")
-                                        .font(.headline).foregroundStyle(Color.mdBlue)
+                                        .mdFont(size: 17, weight: .semibold).foregroundStyle(Color.mdBlue)
                                     Text("设置 · 用户 · 禁排 · 汇总 · 备份")
-                                        .font(.caption).foregroundStyle(Color.secondary)
+                                        .mdFont(size: 12).foregroundStyle(Color.secondary)
                                 }
                                 .padding(.vertical, 5)
                             }
@@ -124,7 +132,7 @@ struct MyCoursesView: View {
 
                     Section {
                         Text("明德实验排课\n明德书院实践教学中心 · 与电脑端数据实时同步")
-                            .font(.caption2)
+                            .mdFont(size: 11)
                             .foregroundStyle(Color.secondary)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
@@ -138,6 +146,14 @@ struct MyCoursesView: View {
             }
             .background(Color.mdBackground.ignoresSafeArea())
             .navigationBarHidden(true)
+            .navigationDestination(for: ProfileDestination.self) { destination in
+                switch destination {
+                case .settings: SettingsView()
+                case .admin: AdminView()
+                case .help: HelpView()
+                case .about: AboutView()
+                }
+            }
             .sheet(item: $sheet) { item in
                 NavigationStack {
                     switch item {
@@ -155,6 +171,7 @@ struct MyCoursesView: View {
 struct SettingsView: View {
     @EnvironmentObject private var store: AppStore
     @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("font_scale") private var fontScale = 1.0
 
     var body: some View {
         List {
@@ -164,7 +181,7 @@ struct SettingsView: View {
                     set: { store.notificationsEnabled = $0 }
                 ))
                 Text("每天 08:00 提醒当天课程，18:30 提醒次日课程。应用打开并刷新课表后会预排未来 14 天的本地通知。")
-                    .font(.caption).foregroundStyle(Color.secondary)
+                    .mdFont(size: 12).foregroundStyle(Color.secondary)
                 Button("打开系统通知设置", systemImage: "bell.badge") {
                     guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
                     UIApplication.shared.open(url)
@@ -178,10 +195,17 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+                Picker("字体大小", selection: $fontScale) {
+                    Text("较小 90%").tag(0.9)
+                    Text("标准 100%").tag(1.0)
+                    Text("较大 115%").tag(1.15)
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
             }
             Section {
-                NavigationLink(destination: HelpView()) { Label("帮助与反馈", systemImage: "questionmark.circle") }
-                NavigationLink(destination: AboutView()) { Label("关于", systemImage: "info.circle") }
+                NavigationLink(value: ProfileDestination.help) { Label("帮助与反馈", systemImage: "questionmark.circle") }
+                NavigationLink(value: ProfileDestination.about) { Label("关于", systemImage: "info.circle") }
             }
             Section {
                 Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
@@ -204,9 +228,9 @@ struct AboutView: View {
             VStack(spacing: 13) {
                 Image("BrandIcon").resizable().frame(width: 86, height: 86)
                     .clipShape(RoundedRectangle(cornerRadius: 20))
-                Text("明德实验排课").font(.title2.bold())
+                Text("明德实验排课").mdFont(size: 22, weight: .bold)
                 Text("iOS 版 \(version)（\(build)）").foregroundStyle(Color.secondary)
-                Text("明德书院实践教学中心").font(.subheadline).foregroundStyle(Color.secondary)
+                Text("明德书院实践教学中心").mdFont(size: 15).foregroundStyle(Color.secondary)
             }
             .frame(maxWidth: .infinity).padding(.vertical, 22)
             Section("当前版本") {
@@ -215,7 +239,7 @@ struct AboutView: View {
             }
             Section("安装与更新") {
                 Text("iOS 安装包需要 Apple 签名。正式签名发布后，将通过 TestFlight 或已登记的 Ad Hoc 设备提供安装与更新。")
-                    .font(.subheadline).foregroundStyle(Color.secondary)
+                    .mdFont(size: 15).foregroundStyle(Color.secondary)
             }
         }
         .navigationTitle("关于")

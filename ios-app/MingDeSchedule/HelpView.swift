@@ -75,8 +75,8 @@ struct HelpView: View {
                             HelpDetailView(faq: faq)
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(faq.question).font(.subheadline.bold())
-                                Text(faq.answer).font(.caption).foregroundStyle(Color.secondary).lineLimit(2)
+                                Text(faq.question).mdFont(size: 15, weight: .bold)
+                                Text(faq.answer).mdFont(size: 12).foregroundStyle(Color.secondary).lineLimit(2)
                             }
                             .padding(.vertical, 4)
                         }
@@ -86,7 +86,7 @@ struct HelpView: View {
 
             Section("意见反馈") {
                 Text("如遇登录、排课或数据问题，请通过微信联系管理员，并说明账号、机房、时间和页面提示。")
-                    .font(.subheadline).foregroundStyle(Color.secondary)
+                    .mdFont(size: 15).foregroundStyle(Color.secondary)
                 Image("WeChatFeedback")
                     .resizable().scaledToFit().frame(maxWidth: 280)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
@@ -106,25 +106,25 @@ private struct HelpDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text(helpRoles[faq.category]).font(.caption.bold()).foregroundStyle(Color.mdBlue)
-                Text(faq.question).font(.title2.bold())
+                Text(helpRoles[faq.category]).mdFont(size: 12, weight: .bold).foregroundStyle(Color.mdBlue)
+                Text(faq.question).mdFont(size: 22, weight: .bold)
                 Text(faq.answer).foregroundStyle(Color.secondary)
                 SectionCard {
-                    Image(systemName: faq.icon).font(.system(size: 42)).foregroundStyle(Color.mdBlue)
+                    Image(systemName: faq.icon).mdFont(size: 42).foregroundStyle(Color.mdBlue)
                         .frame(maxWidth: .infinity).padding(.vertical, 22)
-                    Text("操作示意图").font(.caption).foregroundStyle(Color.secondary)
+                    Text("操作示意图").mdFont(size: 12).foregroundStyle(Color.secondary)
                         .frame(maxWidth: .infinity)
                 }
-                Text("操作步骤").font(.headline)
+                Text("操作步骤").mdFont(size: 17, weight: .semibold)
                 ForEach(faq.steps.indices, id: \.self) { index in
                     HStack(alignment: .top, spacing: 12) {
-                        Text("\(index + 1)").font(.caption.bold()).foregroundStyle(.white)
+                        Text("\(index + 1)").mdFont(size: 12, weight: .bold).foregroundStyle(.white)
                             .frame(width: 25, height: 25).background(Color.mdBlue, in: Circle())
                         Text(faq.steps[index]).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
                 Label(faq.tip, systemImage: "lightbulb.fill")
-                    .font(.subheadline).foregroundStyle(.orange)
+                    .mdFont(size: 15).foregroundStyle(.orange)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(18)

@@ -5,6 +5,7 @@ struct ContentView: View {
     @AppStorage("notice_disabled") private var noticeDisabled = false
     @State private var selection = 0
     @State private var formVersion = 0
+    @State private var profilePath: [ProfileDestination] = []
     @State private var showingNotice = false
 
     var body: some View {
@@ -19,12 +20,43 @@ struct ContentView: View {
             } else if store.user == nil {
                 LoginView()
             } else {
-                AdaptiveTabBar(selection: $selection, formVersion: formVersion, onSaved: { _ in
-                    formVersion += 1
-                    selection = 0
-                })
+                AdaptiveTabBar(
+                    selection: $selection,
+                    profilePath: $profilePath,
+                    formVersion: formVersion,
+                    onSaved: { _ in
+                        formVersion += 1
+                        selection = 0
+                    }
+                )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .ignoresSafeArea()
+                .overlay(alignment: .topTrailing) {
+                    if selection == 1 || (selection == 2 && !profilePath.isEmpty) {
+                        Button {
+                            if selection == 1 {
+                                UIApplication.shared.sendAction(
+                                    #selector(UIResponder.resignFirstResponder),
+                                    to: nil, from: nil, for: nil
+                                )
+                                selection = 0
+                            } else {
+                                profilePath.removeLast()
+                            }
+                        } label: {
+                            Image(systemName: "chevron.left")
+                                .mdFont(size: 18, weight: .semibold)
+                                .foregroundStyle(Color.mdBlue)
+                                .frame(width: 34, height: 34)
+                                .background(.ultraThinMaterial, in: Circle())
+                                .overlay(Circle().stroke(Color.secondary.opacity(0.18), lineWidth: 0.7))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(selection == 1 ? "收起输入法并返回课表" : "返回上一页")
+                        .padding(.top, 56)
+                        .padding(.trailing, 3)
+                    }
+                }
                 .sheet(isPresented: $showingNotice) {
                     NoticeSheet(text: store.settings.noticeText)
                 }
@@ -34,6 +66,12 @@ struct ContentView: View {
                     if !loading { presentNoticeIfNeeded() }
                 }
                 .onChange(of: store.settings.noticeText) { _ in presentNoticeIfNeeded() }
+                .onChange(of: store.user == nil) { loggedOut in
+                    if loggedOut {
+                        profilePath.removeAll()
+                        selection = 0
+                    }
+                }
             }
         }
         .animation(.easeInOut(duration: 0.2), value: store.user == nil)

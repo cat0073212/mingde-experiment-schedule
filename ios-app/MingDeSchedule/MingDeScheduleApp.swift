@@ -8,6 +8,7 @@ struct MingDeScheduleApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .mdAppFont()
                 .environmentObject(store)
                 .tint(.mdBlue)
                 .preferredColorScheme(colorScheme)

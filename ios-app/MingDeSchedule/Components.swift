@@ -1,5 +1,34 @@
 import SwiftUI
 
+private struct MDScaledFont: ViewModifier {
+    @AppStorage("font_scale") private var fontScale = 1.0
+    let size: CGFloat
+    let weight: Font.Weight
+    let design: Font.Design
+
+    func body(content: Content) -> some View {
+        content.font(.system(size: size * fontScale, weight: weight, design: design))
+    }
+}
+
+private struct MDAppFont: ViewModifier {
+    @AppStorage("font_scale") private var fontScale = 1.0
+
+    func body(content: Content) -> some View {
+        content.environment(\.font, .system(size: 17 * fontScale))
+    }
+}
+
+extension View {
+    func mdFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> some View {
+        modifier(MDScaledFont(size: size, weight: weight, design: design))
+    }
+
+    func mdAppFont() -> some View {
+        modifier(MDAppFont())
+    }
+}
+
 extension Color {
     static let mdBlue = Color(red: 0.12, green: 0.39, blue: 0.82)
     static let mdBlueDark = Color(red: 0.08, green: 0.25, blue: 0.58)
@@ -34,10 +63,10 @@ struct AppHeader<Trailing: View>: View {
                 .accessibilityLabel("实践教学中心图标")
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 15, weight: .bold))
+                    .mdFont(size: 15, weight: .bold)
                     .lineLimit(1)
                 Text(subtitle)
-                    .font(.system(size: 11))
+                    .mdFont(size: 11)
                     .foregroundStyle(Color.secondary)
                     .lineLimit(1)
             }
@@ -65,13 +94,13 @@ struct ChoiceChip: View {
         Button(action: action) {
             VStack(spacing: 1) {
                 Text(title)
-                    .font(compact ? .caption2 : .subheadline)
+                    .mdFont(size: compact ? 11 : 15)
                     .fontWeight(selected ? .semibold : .regular)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.caption2)
+                        .mdFont(size: 11)
                         .foregroundStyle(disabled ? Color.mdExam : Color.secondary)
                         .lineLimit(1)
                 }
@@ -105,27 +134,27 @@ struct CourseRow: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
                 Text(course.courseName)
-                    .font(.headline)
+                    .mdFont(size: 17, weight: .semibold)
                     .foregroundStyle(course.isExam ? Color.mdExam : Color.primary)
                 Text("\(course.weekday) · \(shortPeriod(course.period))")
-                    .font(.subheadline)
+                    .mdFont(size: 15)
                     .foregroundStyle(Color.secondary)
                 if showTeacher {
                     Text("\(course.teacherName) · \(course.classInfo)")
-                        .font(.caption)
+                        .mdFont(size: 12)
                         .foregroundStyle(Color.secondary)
                 } else {
                     Text(course.classInfo)
-                        .font(.caption)
+                        .mdFont(size: 12)
                         .foregroundStyle(Color.secondary)
                 }
                 Text("\(ScheduleConstants.formatWeeks(course.weekLabels)) · \(course.studentCount)人")
-                    .font(.caption2)
+                    .mdFont(size: 11)
                     .foregroundStyle(Color.secondary)
             }
             Spacer(minLength: 4)
             Text(course.room)
-                .font(.system(size: 25, weight: .bold, design: .rounded))
+                .mdFont(size: 25, weight: .bold, design: .rounded)
                 .foregroundStyle(Color.mdBlue)
         }
         .padding(.vertical, 5)
@@ -146,10 +175,10 @@ struct EmptyState: View {
     var body: some View {
         VStack(spacing: 10) {
             Image(systemName: systemImage)
-                .font(.system(size: 36))
+                .mdFont(size: 36)
                 .foregroundStyle(Color.mdBlue.opacity(0.7))
-            Text(title).font(.headline)
-            Text(detail).font(.subheadline).foregroundStyle(Color.secondary).multilineTextAlignment(.center)
+            Text(title).mdFont(size: 17, weight: .semibold)
+            Text(detail).mdFont(size: 15).foregroundStyle(Color.secondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 38)
@@ -178,12 +207,12 @@ struct NoticeSheet: View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 12) {
-                    Image(systemName: "megaphone.fill").font(.title).foregroundStyle(Color.mdBlue)
-                    Text("排课须知").font(.title2.bold())
+                    Image(systemName: "megaphone.fill").mdFont(size: 28).foregroundStyle(Color.mdBlue)
+                    Text("排课须知").mdFont(size: 22, weight: .bold)
                 }
                 ScrollView {
                     Text(text.isEmpty ? "请按课程安排准时到相应机房上课。如需调课，请在应用内操作并留意冲突提示。" : text)
-                        .font(.body)
+                        .mdFont(size: 17)
                         .lineSpacing(6)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -220,7 +249,7 @@ private struct CheckboxStyle: ToggleStyle {
             HStack(spacing: 7) {
                 Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
                     .foregroundStyle(configuration.isOn ? Color.mdBlue : Color.secondary)
-                configuration.label.font(.subheadline)
+                configuration.label.mdFont(size: 15)
             }
         }
         .buttonStyle(.plain)

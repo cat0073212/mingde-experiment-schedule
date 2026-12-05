@@ -74,9 +74,9 @@ struct CourseCatalogView: View {
             List {
                 Section {
                     Label("展开内屏课程总览", systemImage: "rectangle.split.2x1")
-                        .font(.subheadline.bold()).foregroundStyle(Color.mdBlue)
+                        .mdFont(size: 15, weight: .bold).foregroundStyle(Color.mdBlue)
                     Text("左侧按机房与时间定位，右侧集中检索课程。半折叠时系统会将两栏放在折叠区两侧。")
-                        .font(.caption).foregroundStyle(Color.secondary)
+                        .mdFont(size: 12).foregroundStyle(Color.secondary)
                     HStack(spacing: 9) {
                         Image(systemName: "magnifyingglass").foregroundStyle(Color.secondary)
                         TextField("搜索课程、教师、班级或机房", text: $query)

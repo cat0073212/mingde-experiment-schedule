@@ -21,9 +21,9 @@ struct LoginView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                             .shadow(color: .black.opacity(0.1), radius: 8, y: 4)
                         Text("明德实验排课")
-                            .font(.largeTitle.bold())
+                            .mdFont(size: 34, weight: .bold)
                         Text("明德书院实践教学中心")
-                            .font(.subheadline)
+                            .mdFont(size: 15)
                             .foregroundStyle(Color.secondary)
                     }
                     .padding(.top, 42)
@@ -37,7 +37,7 @@ struct LoginView: View {
 
                         VStack(alignment: .leading, spacing: 8) {
                             Text(admin ? "管理员账号" : "教师工号")
-                                .font(.subheadline.weight(.medium))
+                                .mdFont(size: 15, weight: .medium)
                             TextField(admin ? "请输入管理员账号" : "请输入教师工号", text: $employeeId)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
@@ -49,7 +49,7 @@ struct LoginView: View {
                                 .background(Color.mdBackground, in: RoundedRectangle(cornerRadius: 10))
                         }
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("密码").font(.subheadline.weight(.medium))
+                            Text("密码").mdFont(size: 15, weight: .medium)
                             SecureField("请输入密码", text: $password)
                                 .focused($focused, equals: .password)
                                 .submitLabel(.go)
@@ -59,7 +59,7 @@ struct LoginView: View {
                         }
                         if let error = store.errorMessage {
                             Label(error, systemImage: "exclamationmark.circle.fill")
-                                .font(.footnote)
+                                .mdFont(size: 13)
                                 .foregroundStyle(Color.mdExam)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
@@ -70,7 +70,7 @@ struct LoginView: View {
                                 if store.loginBusy {
                                     ProgressView().tint(.white)
                                 } else {
-                                    Text("登录").font(.headline)
+                                    Text("登录").mdFont(size: 17, weight: .semibold)
                                 }
                             }
                             .frame(maxWidth: .infinity)
@@ -82,7 +82,7 @@ struct LoginView: View {
                     }
 
                     Label("课程数据与现有排课系统实时同步", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.footnote)
+                        .mdFont(size: 13)
                         .foregroundStyle(Color.secondary)
                 }
                 .padding(.horizontal, 22)

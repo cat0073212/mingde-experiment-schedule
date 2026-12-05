@@ -61,7 +61,7 @@ struct CourseFormView: View {
             VStack(alignment: .leading, spacing: 18) {
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
-                        .font(.subheadline).foregroundStyle(Color.mdExam)
+                        .mdFont(size: 15).foregroundStyle(Color.mdExam)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(12)
                         .background(Color.mdExam.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
@@ -69,7 +69,7 @@ struct CourseFormView: View {
                 if !conflicts.isEmpty { conflictPanel }
 
                 SectionCard {
-                    Text("课程信息").font(.headline)
+                    Text("课程信息").mdFont(size: 17, weight: .semibold)
                     LabeledField(title: "课程名称") {
                         TextField("如：Python编程与实践", text: $name)
                     }
@@ -79,7 +79,7 @@ struct CourseFormView: View {
                     }
                     if !isAdmin {
                         Text("只能为自己排课")
-                            .font(.caption).foregroundStyle(Color.secondary)
+                            .mdFont(size: 12).foregroundStyle(Color.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, -8)
                     }
@@ -89,7 +89,7 @@ struct CourseFormView: View {
                     }
                     if name.contains("考试") && !isAdmin {
                         Text("考试课程不受禁排时段限制，机房占用冲突仍会校验")
-                            .font(.caption).foregroundStyle(.orange)
+                            .mdFont(size: 12).foregroundStyle(.orange)
                     }
                 }
 
@@ -98,9 +98,9 @@ struct CourseFormView: View {
 
                 SectionCard {
                     HStack {
-                        Text("上课周次").font(.headline)
+                        Text("上课周次").mdFont(size: 17, weight: .semibold)
                         Spacer()
-                        Text("已选\(weeks.count)周").font(.caption).foregroundStyle(Color.secondary)
+                        Text("已选\(weeks.count)周").mdFont(size: 12).foregroundStyle(Color.secondary)
                     }
                     HStack(spacing: 8) {
                         quickWeekButton("全选") { weeks = Set(ScheduleConstants.weeks.map { "第\($0)周" }) }
@@ -120,13 +120,13 @@ struct CourseFormView: View {
 
                 SectionCard {
                     HStack {
-                        Text("机房\(editing == nil ? "" : "（单选）")").font(.headline)
+                        Text("机房\(editing == nil ? "" : "（单选）")").mdFont(size: 17, weight: .semibold)
                         Spacer()
-                        Text("已选\(rooms.count)项").font(.caption).foregroundStyle(Color.secondary)
+                        Text("已选\(rooms.count)项").mdFont(size: 12).foregroundStyle(Color.secondary)
                     }
                     if !conflictRooms.isEmpty {
                         Label("冲突机房已自动取消选择并置灰，请重新选择", systemImage: "exclamationmark.circle")
-                            .font(.caption).foregroundStyle(.orange)
+                            .mdFont(size: 12).foregroundStyle(.orange)
                     }
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                         ForEach(availableRooms, id: \.self) { room in
@@ -138,7 +138,7 @@ struct CourseFormView: View {
                             ) { toggle(&rooms, room, single: editing != nil) }
                         }
                     }
-                    if !isAdmin { Text("406语音实验室仅管理员可排课").font(.caption).foregroundStyle(Color.secondary) }
+                    if !isAdmin { Text("406语音实验室仅管理员可排课").mdFont(size: 12).foregroundStyle(Color.secondary) }
                 }
 
                 Button(action: save) {
@@ -146,7 +146,7 @@ struct CourseFormView: View {
                         if submitting { ProgressView().tint(.white) }
                         Text(submitting ? "正在保存…" : (editing == nil ? "保存排课" : "保存调整"))
                     }
-                    .font(.headline).frame(maxWidth: .infinity).frame(height: 48)
+                    .mdFont(size: 17, weight: .semibold).frame(maxWidth: .infinity).frame(height: 48)
                 }
                 .buttonStyle(.borderedProminent).tint(.mdBlue).disabled(submitting)
                 .padding(.bottom, 24)
@@ -172,23 +172,23 @@ struct CourseFormView: View {
     private var conflictPanel: some View {
         SectionCard {
             Label(conflicts.contains(where: \.forbidden) ? "管理员禁止所选时段排课" : "排课冲突（\(conflicts.count)处）", systemImage: "exclamationmark.triangle.fill")
-                .font(.subheadline.bold()).foregroundStyle(Color.mdExam)
+                .mdFont(size: 15, weight: .bold).foregroundStyle(Color.mdExam)
             ForEach(conflicts) { conflict in
                 VStack(alignment: .leading, spacing: 3) {
                     Text("\(conflict.room) · \(conflict.weekday) · \(conflict.period) · \(conflict.weekLabel)")
-                        .font(.caption.bold())
+                        .mdFont(size: 12, weight: .bold)
                     Text("已被 \(conflict.teacher) 的《\(conflict.course)》（\(conflict.classInfo)）占用")
-                        .font(.caption).foregroundStyle(Color.secondary)
+                        .mdFont(size: 12).foregroundStyle(Color.secondary)
                 }
             }
-            Text("请调整机房、时间或周次后重新保存").font(.caption).foregroundStyle(Color.mdExam)
+            Text("请调整机房、时间或周次后重新保存").mdFont(size: 12).foregroundStyle(Color.mdExam)
         }
         .background(Color.mdExam.opacity(0.035), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func selectionSection(title: String, items: [String], labels: [String], selected: Binding<Set<String>>, single: Bool, columns: Int) -> some View {
         SectionCard {
-            Text(title).font(.headline)
+            Text(title).mdFont(size: 17, weight: .semibold)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: columns), spacing: 7) {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     ChoiceChip(title: labels[index], selected: selected.wrappedValue.contains(item)) {
@@ -202,7 +202,7 @@ struct CourseFormView: View {
     }
 
     private func quickWeekButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).font(.caption).buttonStyle(.bordered).tint(.mdBlue)
+        Button(title, action: action).mdFont(size: 12).buttonStyle(.bordered).tint(.mdBlue)
     }
 
     private func toggle(_ set: inout Set<String>, _ value: String, single: Bool) {
@@ -303,8 +303,8 @@ private struct LabeledField<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption).foregroundStyle(Color.secondary)
-            content.font(.body).foregroundStyle(Color.primary)
+            Text(title).mdFont(size: 12).foregroundStyle(Color.secondary)
+            content.mdFont(size: 17).foregroundStyle(Color.primary)
                 .padding(11).background(Color.mdBackground, in: RoundedRectangle(cornerRadius: 9))
         }
     }
