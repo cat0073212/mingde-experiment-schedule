@@ -15,7 +15,7 @@ struct ContentView: View {
                     ProgressView("正在恢复登录状态…")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.mdBackground)
+                .background(Color.mdBackground.ignoresSafeArea())
             } else if store.user == nil {
                 LoginView()
             } else {
@@ -23,6 +23,8 @@ struct ContentView: View {
                     formVersion += 1
                     selection = 0
                 })
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .ignoresSafeArea()
                 .sheet(isPresented: $showingNotice) {
                     NoticeSheet(text: store.settings.noticeText)
                 }

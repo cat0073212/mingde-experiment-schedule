@@ -113,6 +113,108 @@ final class APIClient {
         _ = try await request("course.delete", input: ["id": id], post: true)
     }
 
+    // MARK: - 管理中心
+
+    func listUsers() async throws -> [AdminUser] {
+        let array = try await request("admin.listUsers", post: false) as? [[String: Any]] ?? []
+        return array.map { object in
+            AdminUser(
+                id: (object["id"] as? NSNumber)?.int64Value ?? 0,
+                name: object["name"] as? String ?? "",
+                employeeId: object["employeeId"] as? String ?? "",
+                phone: object["phone"] as? String ?? "",
+                role: object["role"] as? String ?? "teacher",
+                canSchedule: (object["canSchedule"] as? NSNumber)?.intValue ?? 1
+            )
+        }
+    }
+
+    func createUser(name: String, employeeId: String, phone: String, password: String) async throws {
+        let input: [String: Any] = ["name": name, "employeeId": employeeId, "phone": phone, "password": password]
+        _ = try await request("admin.createUser", input: input, post: true)
+    }
+
+    func updateUser(id: Int64, name: String, employeeId: String, phone: String, password: String) async throws {
+        var input: [String: Any] = ["id": id, "name": name, "employeeId": employeeId, "phone": phone]
+        if !password.isEmpty { input["password"] = password }
+        _ = try await request("admin.updateUser", input: input, post: true)
+    }
+
+    func deleteUser(id: Int64) async throws {
+        _ = try await request("admin.deleteUser", input: ["id": id], post: true)
+    }
+
+    func setSchedulePermission(id: Int64, enabled: Bool) async throws {
+        _ = try await request("admin.toggleSchedulePermission", input: ["id": id, "canSchedule": enabled ? 1 : 0], post: true)
+    }
+
+    func updateSettings(_ settings: ScheduleSettings) async throws {
+        let input: [String: Any] = [
+            "siteTitle": settings.siteTitle, "subtitle": settings.subtitle,
+            "noticeText": settings.noticeText, "firstWeekDate": settings.firstWeekDate,
+        ]
+        _ = try await request("settings.batchUpdate", input: input, post: true)
+    }
+
+    func listBlocked() async throws -> [BlockedRule] {
+        let array = try await request("blocked.list", post: false) as? [[String: Any]] ?? []
+        return array.map { object in
+            BlockedRule(
+                id: (object["id"] as? NSNumber)?.int64Value ?? 0,
+                room: object["room"] as? String ?? "",
+                weekday: object["weekday"] as? String ?? "",
+                period: object["period"] as? String ?? "",
+                weekLabels: object["weekLabels"] as? [String] ?? []
+            )
+        }
+    }
+
+    func createBlocked(rooms: [String], weekdays: [String], periods: [String], weeks: [String]) async throws -> Int {
+        let input: [String: Any] = ["rooms": rooms, "weekdays": weekdays, "periods": periods, "weekLabels": weeks]
+        let object = try await request("blocked.create", input: input, post: true) as? [String: Any]
+        return (object?["count"] as? NSNumber)?.intValue ?? 0
+    }
+
+    func deleteBlocked(id: Int64) async throws {
+        _ = try await request("blocked.delete", input: ["id": id], post: true)
+    }
+
+    func clearBlocked() async throws {
+        _ = try await request("blocked.clearAll", input: [:], post: true)
+    }
+
+    func listSummary() async throws -> [SummaryItem] {
+        let array = try await request("summary.list", post: false) as? [[String: Any]] ?? []
+        return array.map { object in
+            SummaryItem(
+                teacherName: object["teacherName"] as? String ?? "",
+                courseName: object["courseName"] as? String ?? "",
+                classInfo: object["classInfo"] as? String ?? "",
+                weekRange: object["weekRange"] as? String ?? "",
+                headCount: (object["headCount"] as? NSNumber)?.intValue ?? 0,
+                studentCount: (object["studentCount"] as? NSNumber)?.intValue ?? 0,
+                hours: (object["hours"] as? NSNumber)?.intValue ?? 0,
+                personHours: (object["personHours"] as? NSNumber)?.intValue ?? 0,
+                phone: object["phone"] as? String ?? ""
+            )
+        }
+    }
+
+    func downloadBackup() async throws -> [String: Any] {
+        guard let object = try await request("backup.download", post: false) as? [String: Any] else {
+            throw APIError(message: "备份数据为空")
+        }
+        return object
+    }
+
+    func restoreBackup(_ backup: [String: Any]) async throws {
+        _ = try await request("backup.restore", input: backup, post: true)
+    }
+
+    func clearAllCourses() async throws {
+        _ = try await request("admin.clearAllCourses", input: [:], post: true)
+    }
+
     private static func user(_ object: [String: Any]) -> User {
         User(
             id: (object["id"] as? NSNumber)?.int64Value ?? 0,

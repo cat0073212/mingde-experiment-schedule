@@ -24,9 +24,12 @@ struct MyCoursesView: View {
             keyword.isEmpty || [course.courseName, course.teacherName, course.classInfo, course.room]
                 .contains { $0.localizedCaseInsensitiveContains(keyword) }
         }.sorted { lhs, rhs in
-            let l = ScheduleConstants.weekdays.firstIndex(of: lhs.weekday) ?? 99
-            let r = ScheduleConstants.weekdays.firstIndex(of: rhs.weekday) ?? 99
-            return l == r ? lhs.courseName < rhs.courseName : l < r
+            let leftDay = ScheduleConstants.weekdays.firstIndex(of: lhs.weekday) ?? 99
+            let rightDay = ScheduleConstants.weekdays.firstIndex(of: rhs.weekday) ?? 99
+            if leftDay != rightDay { return leftDay < rightDay }
+            let leftPeriod = ScheduleConstants.periods.firstIndex(of: lhs.period) ?? 99
+            let rightPeriod = ScheduleConstants.periods.firstIndex(of: rhs.period) ?? 99
+            return leftPeriod == rightPeriod ? lhs.courseName < rhs.courseName : leftPeriod < rightPeriod
         }
     }
 
@@ -49,6 +52,40 @@ struct MyCoursesView: View {
                             .font(.caption).foregroundStyle(.orange)
                     }
                 }
+
+                if store.user?.isAdmin == true {
+                    Section {
+                        NavigationLink(destination: AdminView()) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label("进入管理中心", systemImage: "person.badge.shield.checkmark")
+                                    .font(.headline).foregroundStyle(Color.mdBlue)
+                                Text("设置 · 用户 · 禁排 · 汇总 · 备份")
+                                    .font(.caption).foregroundStyle(Color.secondary)
+                            }
+                            .padding(.vertical, 5)
+                        }
+                    }
+                }
+
+                Section {
+                    HStack(spacing: 9) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(Color.secondary)
+                        TextField(store.user?.isAdmin == true ? "搜索全部课程、教师、班级或机房" : "搜索课程、教师、班级或机房", text: $query)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        if !query.isEmpty {
+                            Button { query = "" } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(Color.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("清空课程搜索")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(Color.mdBackground, in: RoundedRectangle(cornerRadius: 11))
+                }
+                .listRowBackground(Color.clear)
 
                 Section {
                     NavigationLink(destination: SettingsView()) { Label("设置", systemImage: "gearshape") }
@@ -75,8 +112,9 @@ struct MyCoursesView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color.mdBackground.ignoresSafeArea())
             .navigationTitle("我的")
-            .searchable(text: $query, prompt: "搜索课程、教师、班级或机房")
             .refreshable { await store.refresh() }
             .sheet(item: $sheet) { item in
                 NavigationStack {

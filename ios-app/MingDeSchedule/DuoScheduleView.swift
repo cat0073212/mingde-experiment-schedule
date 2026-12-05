@@ -77,6 +77,22 @@ struct CourseCatalogView: View {
                         .font(.subheadline.bold()).foregroundStyle(Color.mdBlue)
                     Text("左侧按机房与时间定位，右侧集中检索课程。半折叠时系统会将两栏放在折叠区两侧。")
                         .font(.caption).foregroundStyle(Color.secondary)
+                    HStack(spacing: 9) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(Color.secondary)
+                        TextField("搜索课程、教师、班级或机房", text: $query)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        if !query.isEmpty {
+                            Button { query = "" } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(Color.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("清空课程搜索")
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(Color.mdBackground, in: RoundedRectangle(cornerRadius: 11))
                 }
                 Section("全部课程（\(courses.count)）") {
                     if courses.isEmpty {
@@ -91,8 +107,9 @@ struct CourseCatalogView: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color.mdBackground.ignoresSafeArea())
             .navigationTitle("课程总览")
-            .searchable(text: $query, prompt: "搜索课程、教师、班级或机房")
             .refreshable { await store.refresh() }
             .sheet(item: $sheet) { item in
                 NavigationStack {

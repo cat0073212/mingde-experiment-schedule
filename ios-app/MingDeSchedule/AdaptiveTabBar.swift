@@ -17,12 +17,15 @@ struct AdaptiveTabBar: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> TabBarController {
         var style = TabBarStyle.automatic
+        let backgroundColor = UIColor.systemGroupedBackground
+        style.backgroundColor = backgroundColor
         style.selectedIconColor = UIColor(red: 0.12, green: 0.39, blue: 0.82, alpha: 1)
         style.selectedTextColor = style.selectedIconColor
         style.titleFont = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: .systemFont(ofSize: 10, weight: .semibold))
         style.maxBarWidth = 520
 
         let controller = TabBarController(style: style)
+        controller.view.backgroundColor = backgroundColor
         controller.delegate = context.coordinator
         context.coordinator.controller = controller
 
@@ -39,7 +42,7 @@ struct AdaptiveTabBar: UIViewControllerRepresentable {
             rootView: MyCoursesView().environmentObject(store)
         )
         for host in [schedule, form, profile] as [UIViewController] {
-            host.view.backgroundColor = .clear
+            host.view.backgroundColor = backgroundColor
             host.overrideUserInterfaceStyle = .unspecified
         }
         controller.setViewControllers([schedule, form, profile], items: items(), selectedIndex: selection)

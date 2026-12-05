@@ -171,14 +171,14 @@ struct ScheduleView: View {
                 Divider()
                 ScrollView(.vertical, showsIndicators: true) {
                     VStack(spacing: 0) {
-                        ForEach(Array(ScheduleConstants.periods.enumerated()), id: \.offset) { index, period in
+                        ForEach(Array(ScheduleConstants.periods.enumerated()), id: \.offset) { periodIndex, period in
                             HStack(spacing: 0) {
-                                Text(ScheduleConstants.periodShort[index])
+                                Text(ScheduleConstants.periodShort[periodIndex])
                                     .font(.caption2)
                                     .multilineTextAlignment(.center)
                                     .frame(width: 52, height: 90)
                                 ForEach(Array(ScheduleConstants.weekdays.enumerated()), id: \.offset) { dayIndex, day in
-                                    gridCell(weekday: day, period: period, dayIndex: dayIndex)
+                                    gridCell(weekday: day, period: period, dayIndex: dayIndex, periodIndex: periodIndex)
                                 }
                             }
                             Divider()
@@ -189,46 +189,58 @@ struct ScheduleView: View {
         }
     }
 
-    private func gridCell(weekday: String, period: String, dayIndex: Int) -> some View {
+    private func gridCell(weekday: String, period: String, dayIndex: Int, periodIndex: Int) -> some View {
         let matches = store.courses.filter {
             $0.room == selectedRoom && $0.weekday == weekday && $0.period == period && $0.weekLabels.contains(weekLabel)
         }
         let canAdd = canSchedule && (selectedRoom != "406" || store.user?.isAdmin == true)
-        return ZStack {
+        return Group {
             if matches.isEmpty {
-                if canAdd {
-                    Button {
-                        activeSheet = .create(QuickCreate(room: selectedRoom, weekday: weekday, period: period, week: selectedWeek))
-                    } label: {
-                        Image(systemName: "plus").font(.caption).foregroundStyle(Color.mdBlue.opacity(0.5))
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("在\(selectedRoom)机房，\(weekday)，\(ScheduleConstants.periodShort[dayIndex])排课")
-                }
-            } else {
-                VStack(spacing: 3) {
-                    ForEach(matches.prefix(2)) { course in
-                        Button { activeSheet = .detail(course) } label: {
-                            VStack(spacing: 3) {
-                                Text(course.courseName).font(.caption2.bold()).lineLimit(2)
-                                Text(course.teacherName).font(.system(size: 9)).lineLimit(1)
-                                Text(course.classInfo).font(.system(size: 8)).foregroundStyle(Color.secondary).lineLimit(1)
+                Button {
+                    activeSheet = .create(QuickCreate(room: selectedRoom, weekday: weekday, period: period, week: selectedWeek))
+                } label: {
+                    ZStack {
+                        Color.mdBackground.opacity(dayIndex % 2 == 0 ? 0.2 : 0.45)
+                        if canAdd {
+                            VStack(spacing: 5) {
+                                Image(systemName: "plus.circle").font(.body)
+                                Text("排课").font(.system(size: 9))
                             }
-                            .foregroundStyle(course.isExam ? Color.mdExam : Color.mdBlueDark)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .padding(3)
-                            .background((course.isExam ? Color.mdExam : Color.mdBlue).opacity(0.075), in: RoundedRectangle(cornerRadius: 5))
+                            .foregroundStyle(Color.mdBlue.opacity(0.62))
                         }
-                        .buttonStyle(.plain)
                     }
-                    if matches.count > 2 { Text("另\(matches.count - 2)项").font(.system(size: 8)) }
+                    .frame(width: 104, height: 90)
+                    .contentShape(Rectangle())
                 }
-                .padding(2)
+                .buttonStyle(.plain)
+                .disabled(!canAdd)
+                .frame(width: 104, height: 90)
+                .accessibilityLabel(canAdd ? "在\(selectedRoom)机房，\(weekday)，\(ScheduleConstants.periodShort[periodIndex])排课" : "\(weekday)，\(ScheduleConstants.periodShort[periodIndex])，空课位")
+            } else {
+                ZStack {
+                    Color.mdBackground.opacity(dayIndex % 2 == 0 ? 0.2 : 0.45)
+                    VStack(spacing: 3) {
+                        ForEach(matches.prefix(2)) { course in
+                            Button { activeSheet = .detail(course) } label: {
+                                VStack(spacing: 3) {
+                                    Text(course.courseName).font(.caption2.bold()).lineLimit(2)
+                                    Text(course.teacherName).font(.system(size: 9)).lineLimit(1)
+                                    Text(course.classInfo).font(.system(size: 8)).foregroundStyle(Color.secondary).lineLimit(1)
+                                }
+                                .foregroundStyle(course.isExam ? Color.mdExam : Color.mdBlueDark)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .padding(3)
+                                .background((course.isExam ? Color.mdExam : Color.mdBlue).opacity(0.075), in: RoundedRectangle(cornerRadius: 5))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        if matches.count > 2 { Text("另\(matches.count - 2)项").font(.system(size: 8)) }
+                    }
+                    .padding(2)
+                }
+                .frame(width: 104, height: 90)
             }
         }
-        .frame(width: 104, height: 90)
-        .background(Color.mdBackground.opacity(dayIndex % 2 == 0 ? 0.2 : 0.45))
     }
 }
 

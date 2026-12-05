@@ -150,7 +150,10 @@ struct CourseFormView: View {
         .navigationTitle(editing == nil ? "手机排课" : "调整课程")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
-        .onAppear { if teacher.isEmpty { teacher = store.user?.name ?? "" } }
+        .onAppear {
+            if teacher.isEmpty { teacher = store.user?.name ?? "" }
+            rooms.subtract(conflictRooms)
+        }
         .onChange(of: conflictRooms) { conflicts in
             rooms.subtract(conflicts)
         }

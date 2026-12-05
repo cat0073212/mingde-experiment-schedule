@@ -40,6 +40,38 @@ struct QuickCreate: Equatable {
     var week: Int
 }
 
+struct AdminUser: Identifiable, Equatable {
+    let id: Int64
+    var name: String
+    var employeeId: String
+    var phone: String
+    var role: String
+    var canSchedule: Int
+
+    var isAdmin: Bool { role == "admin" }
+}
+
+struct BlockedRule: Identifiable, Equatable {
+    let id: Int64
+    var room: String
+    var weekday: String
+    var period: String
+    var weekLabels: [String]
+}
+
+struct SummaryItem: Identifiable, Equatable {
+    var id: String { "\(teacherName)-\(courseName)-\(classInfo)-\(weekRange)" }
+    var teacherName: String
+    var courseName: String
+    var classInfo: String
+    var weekRange: String
+    var headCount: Int
+    var studentCount: Int
+    var hours: Int
+    var personHours: Int
+    var phone: String
+}
+
 enum ScheduleConstants {
     static let roomSeats: [String: Int] = [
         "406": 50, "319": 60, "320": 70, "407": 70, "408": 70,
