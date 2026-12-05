@@ -18,11 +18,12 @@ struct MyCoursesView: View {
 
     private var visibleCourses: [Course] {
         guard let user = store.user else { return [] }
-        let base = store.courses.filter { user.isAdmin || user.showAllTeacherCourses || $0.teacherName == user.name }
-        let keyword = query.trimmingCharacters(in: .whitespaces)
+        let base = store.courses.filter { user.isAdmin || $0.teacherName == user.name }
+        let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return base.filter { course in
-            keyword.isEmpty || [course.courseName, course.teacherName, course.classInfo, course.room]
-                .contains { $0.localizedCaseInsensitiveContains(keyword) }
+            keyword.isEmpty || course.courseName.localizedCaseInsensitiveContains(keyword)
+                || course.classInfo.localizedCaseInsensitiveContains(keyword)
+                || (user.isAdmin && course.teacherName.localizedCaseInsensitiveContains(keyword))
         }.sorted { lhs, rhs in
             let leftDay = ScheduleConstants.weekdays.firstIndex(of: lhs.weekday) ?? 99
             let rightDay = ScheduleConstants.weekdays.firstIndex(of: rhs.weekday) ?? 99
@@ -35,87 +36,108 @@ struct MyCoursesView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    HStack(spacing: 13) {
-                        Image(systemName: store.user?.isAdmin == true ? "person.badge.shield.checkmark.fill" : "person.circle.fill")
-                            .font(.system(size: 42)).foregroundStyle(Color.mdBlue)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(store.user?.name ?? "").font(.title3.bold())
-                            Text(store.user?.isAdmin == true ? "管理员 · \(store.user?.employeeId ?? "")" : "工号 \(store.user?.employeeId ?? "")")
-                                .font(.caption).foregroundStyle(Color.secondary)
-                        }
+            VStack(spacing: 0) {
+                AppHeader(
+                    title: store.user?.isAdmin == true ? "全部课程" : "我的课程",
+                    subtitle: "\(store.user?.name ?? "") · \(store.user?.employeeId ?? "")"
+                ) {
+                    NavigationLink(destination: SettingsView()) {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 19, weight: .medium))
+                            .foregroundStyle(Color.primary)
+                            .frame(width: 38, height: 38)
+                            .contentShape(Rectangle())
                     }
-                    .padding(.vertical, 5)
-                    if store.user?.isAdmin != true && store.user?.canSchedule != 1 {
-                        Label("排课权限已关闭，可查看课程并接收全体课程提醒", systemImage: "eye")
-                            .font(.caption).foregroundStyle(.orange)
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("设置")
                 }
 
-                if store.user?.isAdmin == true {
+                List {
                     Section {
-                        NavigationLink(destination: AdminView()) {
+                        HStack(spacing: 13) {
+                            Image(systemName: store.user?.isAdmin == true ? "person.badge.shield.checkmark.fill" : "person.circle.fill")
+                                .font(.system(size: 42)).foregroundStyle(Color.mdBlue)
                             VStack(alignment: .leading, spacing: 4) {
-                                Label("进入管理中心", systemImage: "person.badge.shield.checkmark")
-                                    .font(.headline).foregroundStyle(Color.mdBlue)
-                                Text("设置 · 用户 · 禁排 · 汇总 · 备份")
+                                Text(store.user?.name ?? "").font(.title3.bold())
+                                let role = store.user?.isAdmin == true ? "管理员" : (store.user?.isAssistant == true ? "课程助理" : "教师")
+                                Text("\(role) · 工号 \(store.user?.employeeId ?? "")")
                                     .font(.caption).foregroundStyle(Color.secondary)
                             }
-                            .padding(.vertical, 5)
+                        }
+                        .padding(.vertical, 5)
+                        if store.user?.isAdmin != true && store.user?.canSchedule != 1 {
+                            Label("您的排课权限已被管理员关闭，当前仅可查看课表", systemImage: "eye")
+                                .font(.caption).foregroundStyle(.orange)
                         }
                     }
-                }
 
-                Section {
-                    HStack(spacing: 9) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Color.secondary)
-                        TextField(store.user?.isAdmin == true ? "搜索全部课程、教师、班级或机房" : "搜索课程、教师、班级或机房", text: $query)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        if !query.isEmpty {
-                            Button { query = "" } label: {
-                                Image(systemName: "xmark.circle.fill").foregroundStyle(Color.secondary)
+                    if store.user?.isAdmin == true {
+                        Section {
+                            NavigationLink(destination: AdminView()) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Label("进入管理中心", systemImage: "person.badge.shield.checkmark")
+                                        .font(.headline).foregroundStyle(Color.mdBlue)
+                                    Text("设置 · 用户 · 禁排 · 汇总 · 备份")
+                                        .font(.caption).foregroundStyle(Color.secondary)
+                                }
+                                .padding(.vertical, 5)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("清空课程搜索")
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 44)
-                    .background(Color.mdBackground, in: RoundedRectangle(cornerRadius: 11))
-                }
-                .listRowBackground(Color.clear)
 
-                Section {
-                    NavigationLink(destination: SettingsView()) { Label("设置", systemImage: "gearshape") }
-                    NavigationLink(destination: HelpView()) { Label("帮助与反馈", systemImage: "questionmark.circle") }
-                }
+                    Section {
+                        HStack(spacing: 9) {
+                            Image(systemName: "magnifyingglass").foregroundStyle(Color.secondary)
+                            TextField(store.user?.isAdmin == true ? "搜索全部课程、教师或班级" : "搜索我的课程或班级", text: $query)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                            if !query.isEmpty {
+                                Button { query = "" } label: {
+                                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.secondary)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("清空课程搜索")
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 44)
+                        .background(Color.mdBackground, in: RoundedRectangle(cornerRadius: 11))
+                    }
+                    .listRowBackground(Color.clear)
 
-                Section("课程列表（\(visibleCourses.count)）") {
-                    if visibleCourses.isEmpty {
-                        EmptyState(title: query.isEmpty ? "暂无课程" : "未找到相关课程", detail: query.isEmpty ? "排课成功后会在这里显示" : "请尝试课程、教师、班级或机房关键词")
+                    Section("\(store.user?.isAdmin == true ? "全部课程" : "我的课程") · 共\(visibleCourses.count)条（含全部周次）") {
+                        if visibleCourses.isEmpty {
+                            EmptyState(
+                                title: query.isEmpty ? "暂无课程" : "没有匹配的课程",
+                                detail: query.isEmpty ? "排课成功后会在这里显示" : "请尝试其他课程或班级关键词"
+                            )
                             .listRowInsets(EdgeInsets())
-                    } else {
-                        ForEach(visibleCourses) { course in
-                            Button { sheet = .detail(course) } label: {
-                                CourseRow(course: course, showTeacher: store.user?.isAdmin == true || store.user?.showAllTeacherCourses == true)
+                        } else {
+                            ForEach(visibleCourses) { course in
+                                Button { sheet = .detail(course) } label: {
+                                    CourseRow(course: course, showTeacher: store.user?.isAdmin == true)
+                                }
+                                .buttonStyle(.plain)
                             }
-                            .buttonStyle(.plain)
                         }
                     }
-                }
 
-                Section {
-                    Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
-                        store.logout()
+                    Section {
+                        Text("明德实验排课\n明德书院实践教学中心 · 与电脑端数据实时同步")
+                            .font(.caption2)
+                            .foregroundStyle(Color.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
                     }
+                    .listRowBackground(Color.clear)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(Color.mdBackground.ignoresSafeArea())
+                .refreshable { await store.refresh() }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Color.mdBackground.ignoresSafeArea())
-            .navigationTitle("我的")
-            .refreshable { await store.refresh() }
+            .navigationBarHidden(true)
             .sheet(item: $sheet) { item in
                 NavigationStack {
                     switch item {
@@ -159,7 +181,13 @@ struct SettingsView: View {
             }
             Section {
                 NavigationLink(destination: HelpView()) { Label("帮助与反馈", systemImage: "questionmark.circle") }
-                NavigationLink(destination: AboutView()) { Label("关于明德实验排课", systemImage: "info.circle") }
+                NavigationLink(destination: AboutView()) { Label("关于", systemImage: "info.circle") }
+            }
+            Section {
+                Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                    store.logout()
+                }
+                .frame(maxWidth: .infinity)
             }
         }
         .navigationTitle("设置")
@@ -174,7 +202,7 @@ struct AboutView: View {
     var body: some View {
         List {
             VStack(spacing: 13) {
-                Image("AppIcon").resizable().frame(width: 86, height: 86)
+                Image("BrandIcon").resizable().frame(width: 86, height: 86)
                     .clipShape(RoundedRectangle(cornerRadius: 20))
                 Text("明德实验排课").font(.title2.bold())
                 Text("iOS 版 \(version)（\(build)）").foregroundStyle(Color.secondary)
@@ -190,5 +218,7 @@ struct AboutView: View {
                     .font(.subheadline).foregroundStyle(Color.secondary)
             }
         }
+        .navigationTitle("关于")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

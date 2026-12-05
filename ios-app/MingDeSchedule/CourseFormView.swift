@@ -73,8 +73,15 @@ struct CourseFormView: View {
                     LabeledField(title: "课程名称") {
                         TextField("如：Python编程与实践", text: $name)
                     }
-                    if isAdmin {
-                        LabeledField(title: "教师姓名") { TextField("请输入授课教师姓名", text: $teacher) }
+                    LabeledField(title: "教师姓名") {
+                        TextField("请输入授课教师姓名", text: $teacher)
+                            .disabled(!isAdmin)
+                    }
+                    if !isAdmin {
+                        Text("只能为自己排课")
+                            .font(.caption).foregroundStyle(Color.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, -8)
                     }
                     LabeledField(title: "班级信息") { TextField("如：计科2501", text: $classInfo) }
                     LabeledField(title: "授课人数") {

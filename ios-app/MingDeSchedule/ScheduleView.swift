@@ -21,12 +21,16 @@ private enum ScheduleSheet: Identifiable {
 struct ScheduleView: View {
     @EnvironmentObject private var store: AppStore
     @State private var selectedWeek = 1
-    @State private var selectedRoom = "406"
+    @State private var selectedRoom = "313"
     @State private var activeSheet: ScheduleSheet?
-    @State private var showAllRooms = false
+    @State private var noticeOpen = false
+    @State private var listMode = false
+    @State private var courseQuery = ""
 
     private var weekLabel: String { "第\(selectedWeek)周" }
+    private var currentWeek: Int? { ScheduleConstants.week(on: Date(), firstWeekDate: store.settings.firstWeekDate) }
     private var canSchedule: Bool { store.user?.isAdmin == true || store.user?.canSchedule == 1 }
+    private var canQuickCreate: Bool { canSchedule && (selectedRoom != "406" || store.user?.isAdmin == true) }
     private var todayCourses: [Course] {
         guard let user = store.user else { return [] }
         return ScheduleConstants.courses(
@@ -34,45 +38,61 @@ struct ScheduleView: View {
             teacherName: user.showAllTeacherCourses ? nil : user.name
         )
     }
+    private var roomCourses: [Course] {
+        store.courses.filter { $0.room == selectedRoom && $0.weekLabels.contains(weekLabel) }
+    }
+    private var listCourses: [Course] {
+        let keyword = courseQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return store.courses.filter { course in
+            course.weekLabels.contains(weekLabel) && (keyword.isEmpty || [course.courseName, course.teacherName, course.classInfo, course.room]
+                .contains { $0.localizedCaseInsensitiveContains(keyword) })
+        }.sorted { lhs, rhs in
+            let leftDay = ScheduleConstants.weekdays.firstIndex(of: lhs.weekday) ?? 99
+            let rightDay = ScheduleConstants.weekdays.firstIndex(of: rhs.weekday) ?? 99
+            if leftDay != rightDay { return leftDay < rightDay }
+            let leftPeriod = ScheduleConstants.periods.firstIndex(of: lhs.period) ?? 99
+            let rightPeriod = ScheduleConstants.periods.firstIndex(of: rhs.period) ?? 99
+            if leftPeriod != rightPeriod { return leftPeriod < rightPeriod }
+            return lhs.room < rhs.room
+        }
+    }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 9) {
-                if !store.settings.noticeText.isEmpty {
-                    Label(store.settings.noticeText, systemImage: "megaphone.fill")
-                        .font(.caption)
-                        .foregroundStyle(Color.secondary)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                }
-
-                todaySection
-                weekSelector
-                roomSelector
-                grid
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 12))
-                    .padding(.horizontal, 8)
-            }
-            .padding(.bottom, 6)
-            .background(Color.mdBackground.ignoresSafeArea())
-            .navigationTitle("机房课表")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+            VStack(spacing: 6) {
+                AppHeader(title: store.settings.siteTitle, subtitle: store.settings.subtitle) {
                     Button { Task { await store.refresh() } } label: {
-                        if store.loading { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                        HStack(spacing: 4) {
+                            if store.loading { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                            Text("刷新")
+                        }
                     }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
                     .disabled(store.loading)
                     .accessibilityLabel("刷新课表")
                 }
-            }
-            .task(id: store.settings.firstWeekDate) {
-                if let week = ScheduleConstants.week(on: Date(), firstWeekDate: store.settings.firstWeekDate) {
-                    selectedWeek = week
+
+                noticeSection
+                todaySection
+                weekSelector
+                viewModeSelector
+
+                if listMode {
+                    courseList
+                } else {
+                    roomSelector
+                    grid
+                    Text("\(selectedRoom)机房 · 第\(selectedWeek)周 · 共\(roomCourses.count)门课" + (canQuickCreate ? "，点空白格可快速排课" : ""))
+                        .font(.system(size: 10))
+                        .foregroundStyle(Color.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.horizontal, 12)
                 }
             }
+            .padding(.bottom, 4)
+            .background(Color.mdBackground.ignoresSafeArea())
+            .navigationBarHidden(true)
             .sheet(item: $activeSheet) { item in
                 switch item {
                 case .create(let prefill):
@@ -92,155 +112,353 @@ struct ScheduleView: View {
         }
     }
 
-    private var todaySection: some View {
-        SectionCard {
-            HStack {
-                Label(store.user?.showAllTeacherCourses == true ? "今日全体课程" : "今日课程", systemImage: "sun.max.fill")
-                    .font(.subheadline.bold()).foregroundStyle(Color.mdBlue)
-                Spacer()
-                Text(Date(), format: .dateTime.month().day().weekday())
-                    .font(.caption).foregroundStyle(Color.secondary)
+    private var noticeSection: some View {
+        let notice = store.settings.noticeText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Group {
+            if !notice.isEmpty {
+                VStack(spacing: 0) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.18)) { noticeOpen.toggle() }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "megaphone.fill")
+                            Text("排课须知").fontWeight(.medium)
+                            Spacer()
+                            Image(systemName: noticeOpen ? "chevron.up" : "chevron.down")
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(Color(red: 0.70, green: 0.33, blue: 0.02))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(noticeOpen ? "点击收起排课须知" : "点击展开排课须知")
+                    if noticeOpen {
+                        Text(notice)
+                            .font(.caption)
+                            .lineSpacing(5)
+                            .foregroundStyle(Color(red: 0.57, green: 0.25, blue: 0.02))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14)
+                            .padding(.bottom, 10)
+                    }
+                }
+                .background(Color(red: 1.0, green: 0.984, blue: 0.922), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.orange.opacity(0.22), lineWidth: 1))
+                .padding(.horizontal, 12)
             }
-            if todayCourses.isEmpty {
+        }
+    }
+
+    private var todaySection: some View {
+        VStack(spacing: 5) {
+            HStack {
+                Text(store.user?.showAllTeacherCourses == true ? "今日全体课程" : "今日课程")
+                    .font(.subheadline.bold()).foregroundStyle(Color.mdBlueDark)
+                Text(Date(), format: .dateTime.month().day().weekday())
+                    .font(.caption2).foregroundStyle(Color.secondary)
+                Spacer()
+                Text("共\(todayCourses.count)门").font(.caption2).foregroundStyle(Color.mdBlue)
+            }
+            if store.loading && store.courses.isEmpty {
+                Text("今日课程加载中…").font(.caption).foregroundStyle(Color.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if todayCourses.isEmpty {
                 Text("今天没有课程安排").font(.caption).foregroundStyle(Color.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ScrollView {
-                    VStack(spacing: 0) {
+                    VStack(spacing: 4) {
                         ForEach(todayCourses) { course in
                             Button { activeSheet = .detail(course) } label: {
-                                CourseRow(course: course, showTeacher: store.user?.showAllTeacherCourses == true)
+                                TodayCourseRow(course: course, showAll: store.user?.showAllTeacherCourses == true)
                             }
                             .buttonStyle(.plain)
-                            if course.id != todayCourses.last?.id { Divider() }
                         }
                     }
                 }
-                .frame(maxHeight: 180)
+                .frame(maxHeight: 120)
             }
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.mdBlue.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.mdBlue.opacity(0.16), lineWidth: 1))
         .padding(.horizontal, 12)
     }
 
     private var weekSelector: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 5) {
-                ForEach(ScheduleConstants.weeks, id: \.self) { week in
-                    let label = "第\(week)周"
-                    let exam = store.courses.contains { $0.isExam && $0.weekLabels.contains(label) }
-                    ChoiceChip(title: "\(week)", selected: selectedWeek == week, exam: exam, compact: true) {
-                        selectedWeek = week
-                    }
-                    .frame(width: 38)
-                    .accessibilityLabel("第\(week)周\(exam ? "，考试周" : "")")
-                }
-            }
-            .padding(.horizontal, 12)
-        }
-        .frame(height: 34)
-    }
-
-    private var roomSelector: some View {
-        VStack(spacing: 5) {
+        ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    ForEach(ScheduleConstants.rooms, id: \.self) { room in
-                        let exam = store.courses.contains { $0.isExam && $0.room == room && $0.weekLabels.contains(weekLabel) }
-                        ChoiceChip(title: room, selected: selectedRoom == room, exam: exam, compact: true) {
-                            selectedRoom = room
+                HStack(spacing: 6) {
+                    ForEach(ScheduleConstants.weeks, id: \.self) { week in
+                        let label = "第\(week)周"
+                        let exam = store.courses.contains { $0.isExam && $0.weekLabels.contains(label) }
+                        ScheduleWeekChip(week: week, selected: selectedWeek == week, current: currentWeek == week, exam: exam) {
+                            selectedWeek = week
                         }
-                        .frame(width: 48)
-                        .accessibilityLabel("\(room)机房，\(ScheduleConstants.roomSeats[room] ?? 0)座\(exam ? "，考试机房" : "")")
+                        .id(week)
                     }
                 }
                 .padding(.horizontal, 12)
+                .padding(.vertical, 2)
             }
-            Text("\(selectedRoom) · \(ScheduleConstants.roomSeats[selectedRoom] ?? 0)座")
-                .font(.caption2).foregroundStyle(Color.secondary)
+            .frame(height: 36)
+            .task(id: store.settings.firstWeekDate) {
+                guard let week = currentWeek else { return }
+                selectedWeek = week
+                try? await Task.sleep(nanoseconds: 80_000_000)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    proxy.scrollTo(week, anchor: .leading)
+                }
+            }
         }
     }
 
-    private var grid: some View {
+    private var viewModeSelector: some View {
+        Picker("课表视图", selection: $listMode) {
+            Text("机房课表").tag(false)
+            Text("课程列表").tag(true)
+        }
+        .pickerStyle(.segmented)
+        .frame(height: 32)
+        .padding(.horizontal, 12)
+    }
+
+    private var roomSelector: some View {
         ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(ScheduleConstants.rooms, id: \.self) { room in
+                    let exam = store.courses.contains { $0.isExam && $0.room == room && $0.weekLabels.contains(weekLabel) }
+                    ChoiceChip(
+                        title: room,
+                        subtitle: "\(ScheduleConstants.roomSeats[room] ?? 0)座",
+                        selected: selectedRoom == room,
+                        exam: exam,
+                        compact: true
+                    ) { selectedRoom = room }
+                    .frame(width: 32, height: 38)
+                    .accessibilityLabel("\(room)机房，\(ScheduleConstants.roomSeats[room] ?? 0)座\(exam ? "，考试机房" : "")")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 2)
+        }
+        .frame(height: 42)
+    }
+
+    private var grid: some View {
+        GeometryReader { geometry in
+            let dayWidth = max(28, (geometry.size.width - 38) / 7)
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    Text("节次").font(.caption2.bold()).frame(width: 52, height: 35)
-                    ForEach(ScheduleConstants.weekdayShort, id: \.self) { day in
-                        Text(day).font(.caption.bold()).frame(width: 104, height: 35)
+                    Color.clear.frame(width: 38, height: 30)
+                    ForEach(ScheduleConstants.weekdayShort.indices, id: \.self) { index in
+                        Text(ScheduleConstants.weekdayShort[index])
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(index == ScheduleConstants.weekdayIndex(Date()) ? Color.mdBlue : Color.secondary)
+                            .frame(width: dayWidth, height: 30)
+                            .background(index == ScheduleConstants.weekdayIndex(Date()) ? Color.mdBlue.opacity(0.08) : Color.mdBackground.opacity(0.45))
                     }
                 }
                 Divider()
                 ScrollView(.vertical, showsIndicators: true) {
                     VStack(spacing: 0) {
-                        ForEach(Array(ScheduleConstants.periods.enumerated()), id: \.offset) { periodIndex, period in
+                        ForEach(ScheduleConstants.periods.indices, id: \.self) { periodIndex in
                             HStack(spacing: 0) {
                                 Text(ScheduleConstants.periodShort[periodIndex])
-                                    .font(.caption2)
+                                    .font(.system(size: 10))
                                     .multilineTextAlignment(.center)
-                                    .frame(width: 52, height: 90)
-                                ForEach(Array(ScheduleConstants.weekdays.enumerated()), id: \.offset) { dayIndex, day in
-                                    gridCell(weekday: day, period: period, dayIndex: dayIndex, periodIndex: periodIndex)
+                                    .foregroundStyle(Color.secondary)
+                                    .frame(width: 38, height: 58)
+                                    .background(Color.mdBackground.opacity(0.45))
+                                ForEach(ScheduleConstants.weekdays.indices, id: \.self) { dayIndex in
+                                    gridCell(dayIndex: dayIndex, periodIndex: periodIndex, width: dayWidth)
                                 }
                             }
-                            Divider()
                         }
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.16), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 12)
     }
 
-    private func gridCell(weekday: String, period: String, dayIndex: Int, periodIndex: Int) -> some View {
-        let matches = store.courses.filter {
-            $0.room == selectedRoom && $0.weekday == weekday && $0.period == period && $0.weekLabels.contains(weekLabel)
-        }
-        let canAdd = canSchedule && (selectedRoom != "406" || store.user?.isAdmin == true)
-        return Group {
-            if matches.isEmpty {
-                Button {
-                    activeSheet = .create(QuickCreate(room: selectedRoom, weekday: weekday, period: period, week: selectedWeek))
-                } label: {
-                    ZStack {
-                        Color.mdBackground.opacity(dayIndex % 2 == 0 ? 0.2 : 0.45)
-                        if canAdd {
-                            VStack(spacing: 5) {
-                                Image(systemName: "plus.circle").font(.body)
-                                Text("排课").font(.system(size: 9))
-                            }
-                            .foregroundStyle(Color.mdBlue.opacity(0.62))
-                        }
-                    }
-                    .frame(width: 104, height: 90)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canAdd)
-                .frame(width: 104, height: 90)
-                .accessibilityLabel(canAdd ? "在\(selectedRoom)机房，\(weekday)，\(ScheduleConstants.periodShort[periodIndex])排课" : "\(weekday)，\(ScheduleConstants.periodShort[periodIndex])，空课位")
-            } else {
-                ZStack {
-                    Color.mdBackground.opacity(dayIndex % 2 == 0 ? 0.2 : 0.45)
-                    VStack(spacing: 3) {
-                        ForEach(matches.prefix(2)) { course in
-                            Button { activeSheet = .detail(course) } label: {
-                                VStack(spacing: 3) {
-                                    Text(course.courseName).font(.caption2.bold()).lineLimit(2)
-                                    Text(course.teacherName).font(.system(size: 9)).lineLimit(1)
-                                    Text(course.classInfo).font(.system(size: 8)).foregroundStyle(Color.secondary).lineLimit(1)
-                                }
-                                .foregroundStyle(course.isExam ? Color.mdExam : Color.mdBlueDark)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .padding(3)
-                                .background((course.isExam ? Color.mdExam : Color.mdBlue).opacity(0.075), in: RoundedRectangle(cornerRadius: 5))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        if matches.count > 2 { Text("另\(matches.count - 2)项").font(.system(size: 8)) }
-                    }
-                    .padding(2)
-                }
-                .frame(width: 104, height: 90)
+    private func gridCell(dayIndex: Int, periodIndex: Int, width: CGFloat) -> some View {
+        let weekday = ScheduleConstants.weekdays[dayIndex]
+        let period = ScheduleConstants.periods[periodIndex]
+        let matches = roomCourses.filter { $0.weekday == weekday && $0.period == period }
+        let course = matches.first
+        let background = course == nil ? Color.mdSurface : (course?.isExam == true ? Color.mdExam.opacity(0.07) : Color.mdBlue.opacity(0.10))
+        return Button {
+            if let course {
+                activeSheet = .detail(course)
+            } else if canQuickCreate {
+                activeSheet = .create(QuickCreate(room: selectedRoom, weekday: weekday, period: period, week: selectedWeek))
             }
+        } label: {
+            ZStack {
+                background
+                if let course {
+                    VStack(spacing: 2) {
+                        Text(course.courseName)
+                            .font(.system(size: 10, weight: .semibold))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.72)
+                            .multilineTextAlignment(.center)
+                        Text(matches.count > 1 ? "\(matches.count)门课程" : course.teacherName)
+                            .font(.system(size: 8))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                    }
+                    .foregroundStyle(course.isExam ? Color.mdExam : Color.mdBlueDark)
+                    .padding(1)
+                } else if canQuickCreate {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.secondary.opacity(0.28))
+                }
+            }
+            .frame(width: width, height: 58)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .disabled(course == nil && !canQuickCreate)
+        .overlay(Rectangle().stroke(Color.secondary.opacity(0.12), lineWidth: 0.5))
+        .accessibilityLabel(course?.courseName ?? (canQuickCreate ? "在\(selectedRoom)机房，\(weekday)，\(ScheduleConstants.periodShort[periodIndex])排课" : "空课位"))
+    }
+
+    private var courseList: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Color.secondary)
+                TextField("搜索课程、教师、班级或机房", text: $courseQuery)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                if !courseQuery.isEmpty {
+                    Button { courseQuery = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .foregroundStyle(Color.secondary)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("清空课程搜索")
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 42)
+            .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 11))
+            .padding(.horizontal, 12)
+
+            Text("第\(selectedWeek)周共\(listCourses.count)门课程")
+                .font(.caption).foregroundStyle(Color.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+
+            List {
+                if listCourses.isEmpty {
+                    EmptyState(title: "第\(selectedWeek)周暂无课程", detail: "可切换周次或修改搜索关键词")
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                } else {
+                    ForEach(listCourses) { course in
+                        Button { activeSheet = .detail(course) } label: {
+                            CourseRow(course: course, showTeacher: true)
+                                .padding(10)
+                                .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background(Color.mdBackground)
+            .refreshable { await store.refresh() }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+}
+
+private struct ScheduleWeekChip: View {
+    let week: Int
+    let selected: Bool
+    let current: Bool
+    let exam: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text("\(week)周").font(.system(size: 13, weight: .medium))
+                if current && selected {
+                    Text("本周").font(.system(size: 10)).opacity(0.85)
+                } else if current {
+                    Circle().fill(Color.red.opacity(0.65)).frame(width: 6, height: 6)
+                }
+            }
+            .foregroundStyle(selected ? Color.white : Color.primary)
+            .padding(.horizontal, 12)
+            .frame(minWidth: current ? 76 : 56, height: 30)
+            .background(
+                Capsule().fill(selected ? Color.mdBlue : (exam ? Color.mdExam.opacity(0.045) : Color.mdSurface))
+            )
+            .overlay(
+                Capsule().stroke(exam ? Color.mdExam.opacity(0.72) : (selected ? Color.mdBlue : Color.secondary.opacity(0.18)), lineWidth: exam ? 0.8 : 1)
+                    .shadow(color: exam ? Color.mdExam.opacity(0.24) : .clear, radius: 3)
+            )
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("第\(week)周\(current ? "，本周" : "")\(exam ? "，考试周" : "")")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct TodayCourseRow: View {
+    let course: Course
+    let showAll: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 7) {
+                Text("\(shortPeriod)｜\(course.courseName)")
+                    .font(.system(size: 13, weight: .medium))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if showAll {
+                    Text("\(course.room)机房")
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(Color.mdBlueDark)
+                }
+            }
+            Text(detail)
+                .font(.system(size: 11))
+                .foregroundStyle(Color.secondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(Color.primary)
+        .contentShape(Rectangle())
+    }
+
+    private var shortPeriod: String {
+        let index = ScheduleConstants.periods.firstIndex(of: course.period) ?? 0
+        return ScheduleConstants.periodShort[index]
+    }
+
+    private var detail: String {
+        let prefix = showAll ? "\(course.teacherName) · " : "\(course.room)机房 · "
+        let students = course.studentCount > 0 ? " · \(course.studentCount)人" : ""
+        return prefix + "\(course.classInfo) · \(ScheduleConstants.formatWeeks(course.weekLabels))" + students
     }
 }
 

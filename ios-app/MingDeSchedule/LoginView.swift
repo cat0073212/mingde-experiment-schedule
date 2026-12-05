@@ -14,7 +14,7 @@ struct LoginView: View {
             ScrollView {
                 VStack(spacing: 25) {
                     VStack(spacing: 12) {
-                        Image("AppIcon")
+                        Image("BrandIcon")
                             .resizable()
                             .scaledToFit()
                             .frame(width: 92, height: 92)

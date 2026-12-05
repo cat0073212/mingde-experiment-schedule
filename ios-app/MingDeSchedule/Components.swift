@@ -19,6 +19,39 @@ struct SectionCard<Content: View>: View {
     }
 }
 
+struct AppHeader<Trailing: View>: View {
+    let title: String
+    let subtitle: String
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image("BrandIcon")
+                .resizable()
+                .scaledToFill()
+                .frame(width: 34, height: 34)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityLabel("实践教学中心图标")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 15, weight: .bold))
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            trailing
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
+        .background(Color.mdSurface)
+        .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
+    }
+}
+
 struct ChoiceChip: View {
     let title: String
     var subtitle: String?
@@ -48,11 +81,11 @@ struct ChoiceChip: View {
             .padding(.horizontal, compact ? 4 : 7)
             .foregroundStyle(disabled ? Color.secondary : (selected ? Color.mdBlue : Color.primary))
             .background(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: compact ? 6 : 8, style: .continuous)
                     .fill(selected ? Color.mdBlue.opacity(0.12) : (exam ? Color.mdExam.opacity(0.045) : Color.mdSurface))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                RoundedRectangle(cornerRadius: compact ? 6 : 8, style: .continuous)
                     .stroke(exam ? Color.mdExam.opacity(0.68) : (selected ? Color.mdBlue : Color.secondary.opacity(0.18)), lineWidth: exam ? 0.8 : 1)
                     .shadow(color: exam ? Color.mdExam.opacity(0.24) : .clear, radius: 3)
             )

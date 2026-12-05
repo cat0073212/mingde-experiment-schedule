@@ -72,17 +72,39 @@ struct AdaptiveTabBar: UIViewControllerRepresentable {
             ),
             TabBarItem(
                 id: "create", title: "排课",
-                image: UIImage(systemName: "plus.square.on.square"), selectedImage: UIImage(systemName: "plus.square.on.square.fill"),
-                animation: TabBarItemAnimation(name: "TabCreate", bundle: .main),
+                image: Self.createIcon(enabled: store.user?.isAdmin == true || store.user?.canSchedule == 1),
+                selectedImage: Self.createIcon(enabled: store.user?.isAdmin == true || store.user?.canSchedule == 1),
                 accessibilityIdentifier: "tab_create"
             ),
             TabBarItem(
-                id: "profile", title: "我的",
+                id: "profile", title: "我的课程",
                 image: UIImage(systemName: "person.crop.circle"), selectedImage: UIImage(systemName: "person.crop.circle.fill"),
                 animation: TabBarItemAnimation(name: "TabProfile", bundle: .main),
                 accessibilityIdentifier: "tab_profile"
             ),
         ]
+    }
+
+    private static func createIcon(enabled: Bool) -> UIImage? {
+        let size = CGSize(width: 30, height: 36)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let image = renderer.image { _ in
+            let tint = enabled
+                ? UIColor(red: 0.12, green: 0.39, blue: 0.82, alpha: 1)
+                : UIColor.tertiaryLabel
+            tint.setFill()
+            UIBezierPath(roundedRect: CGRect(x: 1, y: 6, width: 28, height: 26), cornerRadius: 8).fill()
+            UIColor.white.setStroke()
+            let plus = UIBezierPath()
+            plus.lineWidth = 2.4
+            plus.lineCapStyle = .round
+            plus.move(to: CGPoint(x: 9, y: 19))
+            plus.addLine(to: CGPoint(x: 21, y: 19))
+            plus.move(to: CGPoint(x: 15, y: 13))
+            plus.addLine(to: CGPoint(x: 15, y: 25))
+            plus.stroke()
+        }
+        return image.withRenderingMode(.alwaysOriginal)
     }
 
     @MainActor

@@ -11,7 +11,7 @@ struct ContentView: View {
         Group {
             if store.restoring {
                 VStack(spacing: 18) {
-                    Image("AppIcon").resizable().frame(width: 78, height: 78).clipShape(RoundedRectangle(cornerRadius: 18))
+                    Image("BrandIcon").resizable().frame(width: 78, height: 78).clipShape(RoundedRectangle(cornerRadius: 18))
                     ProgressView("正在恢复登录状态…")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
