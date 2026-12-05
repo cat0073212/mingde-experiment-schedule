@@ -6,10 +6,21 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		000000000000000000000010 /* Exceptions for MingDeSchedule folder */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 000000000000000000000006 /* MingDeSchedule */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		000000000000000000000001 /* MingDeSchedule */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
+				000000000000000000000010 /* Exceptions for MingDeSchedule folder */,
 			);
 			explicitFileTypes = {
 			};
