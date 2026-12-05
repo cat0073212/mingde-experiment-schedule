@@ -1,0 +1,128 @@
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: '本次上传的 Build 号（每次上传必须递增）'
+        required: true
+        type: string
+        default: '14'
+
+permissions:
+  contents: read
+
+jobs:
+  archive-and-upload:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 27.1
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '27.1'
+
+      - name: Validate signing configuration
+        run: |
+          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_API_KEY_P8_BASE64; do
+            if [ -z "${!name}" ]; then
+              echo "Required GitHub Actions secret is missing: $name"
+              exit 1
+            fi
+          done
+
+      - name: Prepare App Store Connect API key
+        run: |
+          set -euo pipefail
+          AUTH_KEY_PATH="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 -D > "$AUTH_KEY_PATH"
+          chmod 600 "$AUTH_KEY_PATH"
+          test -s "$AUTH_KEY_PATH"
+
+      - name: Create App Store export options
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>destination</key>
+            <string>upload</string>
+            <key>signingStyle</key>
+            <string>automatic</string>
+            <key>teamID</key>
+            <string>$APPLE_TEAM_ID</string>
+            <key>uploadSymbols</key>
+            <true/>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "$RUNNER_TEMP/ExportOptions.plist"
+
+      - name: Archive with Apple cloud signing
+        working-directory: ios-app
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          xcodebuild -project MingDeSchedule.xcodeproj \
+            -scheme MingDeSchedule \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/MingDeSchedule.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic \
+            CURRENT_PROJECT_VERSION="${{ inputs.build_number }}" \
+            archive 2>&1 | tee artifacts/testflight-archive.log
+
+      - name: Export and upload to TestFlight
+        working-directory: ios-app
+        run: |
+          set -euo pipefail
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/MingDeSchedule.xcarchive" \
+            -exportPath "$RUNNER_TEMP/MingDeTestFlight" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tee artifacts/testflight-upload.log
+          test -f "$RUNNER_TEMP/MingDeTestFlight/MingDeSchedule.ipa"
+
+      - name: Upload signed IPA as build evidence
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MingDeSchedule-testflight-signed-${{ github.run_number }}
+          path: ${{ runner.temp }}/MingDeTestFlight/MingDeSchedule.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload archive and upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testflight-logs-${{ github.run_number }}
+          path: ios-app/artifacts/testflight-*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Remove temporary API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"

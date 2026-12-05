@@ -17,12 +17,27 @@
 - `android-app/`：Android 原生应用，Kotlin 与 Jetpack Compose。
 - `ios-app/`：iOS 原生应用，SwiftUI 与 UIKit。
 - `.github/workflows/ios-build.yml`：macOS 云端 Debug、Release 与未签名 IPA 构建。
+- `.github/workflows/ios-testflight.yml`：Apple 云签名归档并上传 TestFlight。
 
 ## 下载与更新
 
 [Releases](https://github.com/cat0073212/mingde-experiment-schedule/releases) 提供当前版本的 APK、未签名 IPA、更新元数据和两端源码。
 
 APK 可直接用于支持的应用安装流程。IPA 为未签名构建，需要有效的 Apple 开发者签名后才能安装到 iPhone；正式分发可使用 TestFlight 或已登记设备的 Ad Hoc 签名。
+
+## TestFlight 发布配置
+
+1. 在 App Store Connect 的“用户和访问 → 集成 → App Store Connect API”创建团队密钥。云签名建议使用 Admin 权限，并记录 Key ID、Issuer ID，下载只可获取一次的 `.p8` 密钥文件。
+2. 在开发者账户 Membership 页面查看 Team ID。
+3. 在本仓库“Settings → Secrets and variables → Actions”添加以下仓库密钥：
+   - `APPLE_TEAM_ID`：开发者团队 Team ID。
+   - `ASC_KEY_ID`：App Store Connect API Key ID。
+   - `ASC_ISSUER_ID`：App Store Connect API Issuer ID。
+   - `ASC_API_KEY_P8_BASE64`：`.p8` 文件完整内容的 Base64 编码。
+4. 打开“Actions → iOS TestFlight → Run workflow”。Build 号每次上传必须递增；首次使用 `14`，后续上传使用新的整数。
+5. 工作流通过 Xcode 云签名完成归档，并上传到 App Store Connect。上传后等待 Apple 处理完成，再在 TestFlight 中添加测试员；外部测试仍需按 Apple 要求完成 Beta 审核。
+
+密钥只保存在 GitHub Actions Secrets 中，不要将 `.p8` 文件或密钥值提交到源码仓库。
 
 ## 当前版本
 
