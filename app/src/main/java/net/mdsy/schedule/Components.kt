@@ -14,8 +14,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -35,8 +37,12 @@ val BorderGray @Composable get() = if (LocalDarkColors.current) Color(0xFF334155
 val ExamRed @Composable get() = if (LocalDarkColors.current) Color(0xFFF87171) else Color(0xFFDC2626)
 
 @Composable
-fun AppTheme(darkTheme: Boolean, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalDarkColors provides darkTheme) {
+fun AppTheme(darkTheme: Boolean, fontScale: Float = 1f, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDarkColors provides darkTheme,
+        LocalDensity provides Density(density.density, density.fontScale * fontScale),
+    ) {
         MaterialTheme(
             colorScheme = if (darkTheme) darkColorScheme(
                 primary = Primary, onPrimary = Color(0xFF0F172A), background = Bg,

@@ -42,6 +42,8 @@ import kotlinx.coroutines.withContext
 fun SettingsScreen(
     themeMode: String,
     onThemeModeChange: (String) -> Unit,
+    fontScale: Float,
+    onFontScaleChange: (Float) -> Unit,
     onBack: () -> Unit,
     onLogout: () -> Unit,
 ) {
@@ -117,6 +119,21 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     RadioButton(selected = themeMode == mode, onClick = { onThemeModeChange(mode) })
+                    Text(label, color = TextMain, fontSize = 15.sp)
+                }
+            }
+            HorizontalDivider(color = BorderGray)
+            Text("字体大小", color = TextMain, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
+            listOf(
+                0.9f to "较小（90%）",
+                1f to "标准（100%）",
+                1.15f to "较大（115%）",
+            ).forEach { (scale, label) ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onFontScaleChange(scale) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = kotlin.math.abs(fontScale - scale) < 0.01f, onClick = { onFontScaleChange(scale) })
                     Text(label, color = TextMain, fontSize = 15.sp)
                 }
             }

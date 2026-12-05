@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             val uiPrefs = remember { context.getSharedPreferences("ui_settings", Context.MODE_PRIVATE) }
             var themeMode by remember { mutableStateOf(uiPrefs.getString("theme_mode", "system") ?: "system") }
+            var fontScale by remember { mutableStateOf(uiPrefs.getFloat("font_scale", 1f)) }
             val darkTheme = when (themeMode) {
                 "dark" -> true
                 "light" -> false
@@ -55,13 +56,18 @@ class MainActivity : ComponentActivity() {
                     if (info.versionCode > currentCode) startupUpdate = info
                 }
             }
-            AppTheme(darkTheme = darkTheme) {
+            AppTheme(darkTheme = darkTheme, fontScale = fontScale) {
                 Surface(modifier = Modifier.fillMaxSize(), color = Bg) {
                     AppRoot(
                         themeMode = themeMode,
                         onThemeModeChange = { mode ->
                             uiPrefs.edit().putString("theme_mode", mode).apply()
                             themeMode = mode
+                        },
+                        fontScale = fontScale,
+                        onFontScaleChange = { scale ->
+                            uiPrefs.edit().putFloat("font_scale", scale).apply()
+                            fontScale = scale
                         },
                     )
                     startupUpdate?.let { info ->
@@ -74,7 +80,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppRoot(themeMode: String, onThemeModeChange: (String) -> Unit) {
+fun AppRoot(
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit,
+    fontScale: Float,
+    onFontScaleChange: (Float) -> Unit,
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("auth", Context.MODE_PRIVATE) }
     var user by remember { mutableStateOf<User?>(null) }
@@ -108,6 +119,7 @@ fun AppRoot(themeMode: String, onThemeModeChange: (String) -> Unit) {
         })
         else -> MainScreen(
             user = user!!, themeMode = themeMode, onThemeModeChange = onThemeModeChange,
+            fontScale = fontScale, onFontScaleChange = onFontScaleChange,
             onLogout = {
                 Api.token = null
                 prefs.edit().remove("token").remove("user_name").remove("user_employee_id")
@@ -123,6 +135,8 @@ fun MainScreen(
     user: User,
     themeMode: String,
     onThemeModeChange: (String) -> Unit,
+    fontScale: Float,
+    onFontScaleChange: (Float) -> Unit,
     onLogout: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -254,6 +268,8 @@ fun MainScreen(
         SettingsScreen(
             themeMode = themeMode,
             onThemeModeChange = onThemeModeChange,
+            fontScale = fontScale,
+            onFontScaleChange = onFontScaleChange,
             onBack = { settingsOpen = false },
             onLogout = {
                 settingsOpen = false
