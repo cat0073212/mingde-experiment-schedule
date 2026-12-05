@@ -408,7 +408,7 @@ private struct ScheduleWeekChip: View {
             }
             .foregroundStyle(selected ? Color.white : Color.primary)
             .padding(.horizontal, 12)
-            .frame(minWidth: current ? 76 : 56, height: 30)
+            .frame(width: current ? 76 : 56, height: 30)
             .background(
                 Capsule().fill(selected ? Color.mdBlue : (exam ? Color.mdExam.opacity(0.045) : Color.mdSurface))
             )
