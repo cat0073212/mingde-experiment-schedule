@@ -46,4 +46,6 @@ xcodebuild -project MingDeSchedule.xcodeproj \
 - Ad Hoc IPA 需要先将每台测试 iPhone 的 UDID 登记到 provisioning profile。
 - 不把 Apple ID 密码、私钥或完整 provisioning 内容发到聊天中；以后由仓库管理员直接配置 GitHub Secrets。
 
-`.github/workflows/ios-build.yml` 目前只执行模拟器和真机目标的无签名编译，并检查生成的 Info.plist。签名归档与 IPA 导出将在该构建通过后另行配置。
+`.github/workflows/ios-build.yml` 执行模拟器和真机目标的无签名编译，检查生成的 Info.plist，并将真机 Release `.app` 按标准 `Payload/*.app` 结构构造为未签名 IPA。该产物用于验证打包和为后续签名做准备，**没有开发者签名与 provisioning profile，不能直接安装到普通 iPhone**。
+
+Apple Developer Program 审核通过后，再配置签名归档与 IPA 导出；不要从未知来源获取企业证书或绕过 Apple 签名。

@@ -53,6 +53,34 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             build 2>&1 | tee artifacts/ios-device-release-build.log
 
+      - name: Package unsigned iPhone IPA
+        working-directory: ios-app
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/MingDeRelease/Build/Products/Release-iphoneos/MingDeSchedule.app"
+          IPA="$GITHUB_WORKSPACE/ios-app/artifacts/MingDeSchedule-1.0-unsigned.ipa"
+          PACKAGE="$RUNNER_TEMP/MingDeUnsignedIPA"
+          test -d "$APP"
+          lipo -info "$APP/MingDeSchedule" | grep -q arm64
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist"
+          test ! -d "$APP/_CodeSignature"
+          test ! -f "$APP/embedded.mobileprovision"
+          rm -rf "$PACKAGE"
+          mkdir -p "$PACKAGE/Payload"
+          ditto "$APP" "$PACKAGE/Payload/MingDeSchedule.app"
+          cd "$PACKAGE"
+          ditto -c -k --sequesterRsrc --keepParent Payload "$IPA"
+          unzip -Z1 "$IPA" | grep -qx 'Payload/MingDeSchedule.app/Info.plist'
+          ls -lh "$IPA"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: MingDeSchedule-unsigned-ipa-${{ github.run_number }}
+          path: ios-app/artifacts/MingDeSchedule-1.0-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
