@@ -51,8 +51,8 @@ struct MyCoursesView: View {
                 }
 
                 Section {
-                    NavigationLink("设置", systemImage: "gearshape") { SettingsView() }
-                    NavigationLink("帮助与反馈", systemImage: "questionmark.circle") { HelpView() }
+                    NavigationLink(destination: SettingsView()) { Label("设置", systemImage: "gearshape") }
+                    NavigationLink(destination: HelpView()) { Label("帮助与反馈", systemImage: "questionmark.circle") }
                 }
 
                 Section("课程列表（\(visibleCourses.count)）") {
@@ -120,8 +120,8 @@ struct SettingsView: View {
                 .labelsHidden()
             }
             Section {
-                NavigationLink("帮助与反馈", systemImage: "questionmark.circle") { HelpView() }
-                NavigationLink("关于明德实验排课", systemImage: "info.circle") { AboutView() }
+                NavigationLink(destination: HelpView()) { Label("帮助与反馈", systemImage: "questionmark.circle") }
+                NavigationLink(destination: AboutView()) { Label("关于明德实验排课", systemImage: "info.circle") }
             }
         }
         .navigationTitle("设置")

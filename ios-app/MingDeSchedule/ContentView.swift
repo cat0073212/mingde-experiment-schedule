@@ -39,6 +39,9 @@ struct ContentView: View {
                 }
                 .overlay { if store.loading && store.courses.isEmpty { LoadingOverlay() } }
                 .onAppear { presentNoticeIfNeeded() }
+                .onChange(of: store.loading) { loading in
+                    if !loading { presentNoticeIfNeeded() }
+                }
                 .onChange(of: store.settings.noticeText) { _ in presentNoticeIfNeeded() }
             }
         }

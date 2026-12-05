@@ -68,7 +68,7 @@ struct ScheduleView: View {
                     .accessibilityLabel("刷新课表")
                 }
             }
-            .task {
+            .task(id: store.settings.firstWeekDate) {
                 if let week = ScheduleConstants.week(on: Date(), firstWeekDate: store.settings.firstWeekDate) {
                     selectedWeek = week
                 }
