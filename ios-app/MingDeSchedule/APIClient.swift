@@ -1,0 +1,125 @@
+import Foundation
+
+struct APIError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
+@MainActor
+final class APIClient {
+    static let shared = APIClient()
+    var token: String?
+    private let baseURL = "http://sys1.mdsy.net:1234"
+
+    private init() {}
+
+    private func request(_ path: String, input: Any? = nil, post: Bool) async throws -> Any? {
+        guard var components = URLComponents(string: baseURL + "/api/trpc/" + path) else {
+            throw APIError(message: "服务器地址无效")
+        }
+        if !post, let input {
+            let wrapper = ["json": input]
+            let data = try JSONSerialization.data(withJSONObject: wrapper)
+            components.queryItems = [URLQueryItem(name: "input", value: String(data: data, encoding: .utf8))]
+        }
+        guard let url = components.url else { throw APIError(message: "请求地址无效") }
+        var urlRequest = URLRequest(url: url, timeoutInterval: 25)
+        urlRequest.httpMethod = post ? "POST" : "GET"
+        urlRequest.setValue(token, forHTTPHeaderField: "x-auth-token")
+        if post {
+            urlRequest.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            urlRequest.httpBody = try JSONSerialization.data(withJSONObject: ["json": input ?? [:]])
+        }
+        let (data, response): (Data, URLResponse)
+        do { (data, response) = try await URLSession.shared.data(for: urlRequest) }
+        catch { throw APIError(message: "无法连接服务器，请检查网络后重试") }
+        let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        if let error = root?["error"] as? [String: Any] {
+            let json = (error["json"] as? [String: Any]) ?? error
+            throw APIError(message: json["message"] as? String ?? "操作失败，请稍后重试")
+        }
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw APIError(message: "服务器暂时不可用，请稍后重试")
+        }
+        let result = root?["result"] as? [String: Any]
+        let wrapped = result?["data"] as? [String: Any]
+        let value = wrapped?["json"]
+        return value is NSNull ? nil : value
+    }
+
+    func login(employeeId: String, password: String, admin: Bool) async throws -> (String, User) {
+        let input = admin ? ["username": employeeId, "password": password] : ["employeeId": employeeId, "password": password]
+        let value = try await request(admin ? "auth.adminLogin" : "auth.login", input: input, post: true)
+        guard let object = value as? [String: Any], let token = object["token"] as? String,
+              let userObject = object["user"] as? [String: Any] else {
+            throw APIError(message: "登录返回数据不完整")
+        }
+        return (token, Self.user(userObject))
+    }
+
+    func me() async throws -> User? {
+        guard let object = try await request("auth.me", post: false) as? [String: Any] else { return nil }
+        return Self.user(object)
+    }
+
+    func listCourses() async throws -> [Course] {
+        let array = try await request("course.list", post: false) as? [[String: Any]] ?? []
+        return array.map { object in
+            Course(
+                id: (object["id"] as? NSNumber)?.int64Value ?? 0,
+                courseName: object["courseName"] as? String ?? "",
+                teacherName: object["teacherName"] as? String ?? "",
+                classInfo: object["classInfo"] as? String ?? "",
+                room: object["room"] as? String ?? "",
+                weekday: object["weekday"] as? String ?? "",
+                period: object["period"] as? String ?? "",
+                studentCount: (object["studentCount"] as? NSNumber)?.intValue ?? 0,
+                weekLabels: object["weekLabels"] as? [String] ?? []
+            )
+        }
+    }
+
+    func getSettings() async throws -> ScheduleSettings {
+        let object = try await request("settings.list", post: false) as? [String: Any] ?? [:]
+        return ScheduleSettings(
+            siteTitle: object["siteTitle"] as? String ?? "明德书院排课管理系统",
+            subtitle: object["subtitle"] as? String ?? "实践教学中心",
+            noticeText: object["noticeText"] as? String ?? "",
+            firstWeekDate: object["firstWeekDate"] as? String ?? ""
+        )
+    }
+
+    func createCourse(name: String, teacher: String, classInfo: String, rooms: [String], weekdays: [String], periods: [String], weeks: [String], students: Int) async throws -> Int {
+        let input: [String: Any] = [
+            "courseName": name, "teacherName": teacher, "classInfo": classInfo,
+            "rooms": rooms, "weekdays": weekdays, "periods": periods,
+            "weekLabels": weeks, "studentCount": students,
+        ]
+        let object = try await request("course.create", input: input, post: true) as? [String: Any]
+        return (object?["count"] as? NSNumber)?.intValue ?? 0
+    }
+
+    func updateCourse(_ course: Course, teacherName: String?) async throws {
+        var input: [String: Any] = [
+            "id": course.id, "courseName": course.courseName, "classInfo": course.classInfo,
+            "room": course.room, "weekday": course.weekday, "period": course.period,
+            "weekLabels": course.weekLabels, "studentCount": course.studentCount,
+        ]
+        if let teacherName { input["teacherName"] = teacherName }
+        _ = try await request("course.update", input: input, post: true)
+    }
+
+    func deleteCourse(id: Int64) async throws {
+        _ = try await request("course.delete", input: ["id": id], post: true)
+    }
+
+    private static func user(_ object: [String: Any]) -> User {
+        User(
+            id: (object["id"] as? NSNumber)?.int64Value ?? 0,
+            name: object["name"] as? String ?? "",
+            employeeId: object["employeeId"] as? String ?? "",
+            role: object["role"] as? String ?? "teacher",
+            canSchedule: (object["canSchedule"] as? NSNumber)?.intValue ?? 1
+        )
+    }
+}

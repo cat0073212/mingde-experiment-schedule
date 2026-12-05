@@ -1,0 +1,156 @@
+import SwiftUI
+
+private enum MySheet: Identifiable {
+    case detail(Course)
+    case edit(Course)
+    var id: String {
+        switch self {
+        case .detail(let course): return "detail-\(course.id)"
+        case .edit(let course): return "edit-\(course.id)"
+        }
+    }
+}
+
+struct MyCoursesView: View {
+    @EnvironmentObject private var store: AppStore
+    @State private var query = ""
+    @State private var sheet: MySheet?
+
+    private var visibleCourses: [Course] {
+        guard let user = store.user else { return [] }
+        let base = store.courses.filter { user.isAdmin || user.showAllTeacherCourses || $0.teacherName == user.name }
+        let keyword = query.trimmingCharacters(in: .whitespaces)
+        return base.filter { course in
+            keyword.isEmpty || [course.courseName, course.teacherName, course.classInfo, course.room]
+                .contains { $0.localizedCaseInsensitiveContains(keyword) }
+        }.sorted { lhs, rhs in
+            let l = ScheduleConstants.weekdays.firstIndex(of: lhs.weekday) ?? 99
+            let r = ScheduleConstants.weekdays.firstIndex(of: rhs.weekday) ?? 99
+            return l == r ? lhs.courseName < rhs.courseName : l < r
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    HStack(spacing: 13) {
+                        Image(systemName: store.user?.isAdmin == true ? "person.badge.shield.checkmark.fill" : "person.circle.fill")
+                            .font(.system(size: 42)).foregroundStyle(Color.mdBlue)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(store.user?.name ?? "").font(.title3.bold())
+                            Text(store.user?.isAdmin == true ? "管理员 · \(store.user?.employeeId ?? "")" : "工号 \(store.user?.employeeId ?? "")")
+                                .font(.caption).foregroundStyle(Color.secondary)
+                        }
+                    }
+                    .padding(.vertical, 5)
+                    if store.user?.isAdmin != true && store.user?.canSchedule != 1 {
+                        Label("排课权限已关闭，可查看课程并接收全体课程提醒", systemImage: "eye")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                }
+
+                Section {
+                    NavigationLink("设置", systemImage: "gearshape") { SettingsView() }
+                    NavigationLink("帮助与反馈", systemImage: "questionmark.circle") { HelpView() }
+                }
+
+                Section("课程列表（\(visibleCourses.count)）") {
+                    if visibleCourses.isEmpty {
+                        EmptyState(title: query.isEmpty ? "暂无课程" : "未找到相关课程", detail: query.isEmpty ? "排课成功后会在这里显示" : "请尝试课程、教师、班级或机房关键词")
+                            .listRowInsets(EdgeInsets())
+                    } else {
+                        ForEach(visibleCourses) { course in
+                            Button { sheet = .detail(course) } label: {
+                                CourseRow(course: course, showTeacher: store.user?.isAdmin == true || store.user?.showAllTeacherCourses == true)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+
+                Section {
+                    Button("退出登录", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                        store.logout()
+                    }
+                }
+            }
+            .navigationTitle("我的")
+            .searchable(text: $query, prompt: "搜索课程、教师、班级或机房")
+            .refreshable { await store.refresh() }
+            .sheet(item: $sheet) { item in
+                NavigationStack {
+                    switch item {
+                    case .detail(let course):
+                        CourseDetailView(course: course, onEdit: { sheet = .edit(course) })
+                    case .edit(let course):
+                        CourseFormView(editing: course, onSaved: { _ in sheet = nil })
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct SettingsView: View {
+    @EnvironmentObject private var store: AppStore
+    @AppStorage("appearance") private var appearance = "system"
+
+    var body: some View {
+        List {
+            Section("课程提醒") {
+                Toggle("每日课程通知", isOn: Binding(
+                    get: { store.notificationsEnabled },
+                    set: { store.notificationsEnabled = $0 }
+                ))
+                Text("每天 08:00 提醒当天课程，18:30 提醒次日课程。应用打开并刷新课表后会预排未来 14 天的本地通知。")
+                    .font(.caption).foregroundStyle(Color.secondary)
+                Button("打开系统通知设置", systemImage: "bell.badge") {
+                    guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+                    UIApplication.shared.open(url)
+                }
+            }
+            Section("外观") {
+                Picker("显示模式", selection: $appearance) {
+                    Text("跟随系统").tag("system")
+                    Text("浅色模式").tag("light")
+                    Text("深色模式").tag("dark")
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+            Section {
+                NavigationLink("帮助与反馈", systemImage: "questionmark.circle") { HelpView() }
+                NavigationLink("关于明德实验排课", systemImage: "info.circle") { AboutView() }
+            }
+        }
+        .navigationTitle("设置")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct AboutView: View {
+    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0" }
+    private var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1" }
+
+    var body: some View {
+        List {
+            VStack(spacing: 13) {
+                Image("AppIcon").resizable().frame(width: 86, height: 86)
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                Text("明德实验排课").font(.title2.bold())
+                Text("iOS 版 \(version)（\(build)）").foregroundStyle(Color.secondary)
+                Text("明德书院实践教学中心").font(.subheadline).foregroundStyle(Color.secondary)
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 22)
+            Section("当前版本") {
+                Label("登录、课表、排调课和课程提醒", systemImage: "checkmark.circle")
+                Label("与现有排课系统同步课程数据", systemImage: "arrow.triangle.2.circlepath")
+            }
+            Section("安装与更新") {
+                Text("iOS 安装包需要 Apple 签名。正式签名发布后，将通过 TestFlight 或已登记的 Ad Hoc 设备提供安装与更新。")
+                    .font(.subheadline).foregroundStyle(Color.secondary)
+            }
+        }
+    }
+}

@@ -1,0 +1,49 @@
+# 明德实验排课 iOS 版
+
+原生 SwiftUI 工程，最低支持 iOS 16.0，Bundle ID 为 `net.mdsy.schedule`。
+
+## 第一阶段功能
+
+- 教师与管理员登录、登录状态恢复。
+- 20 周、11 个机房、七天六节次课表。
+- 今日课程；助理账号和关闭排课权限的教师显示全体教师课程。
+- 新增课程、调整课程、删除课程及本地冲突校验。
+- 406 机房仅管理员可排；禁排和服务端冲突显示明确错误。
+- 08:00 当天课程、18:30 次日课程本地通知，预排未来 14 天。
+- 通知开关、浅色／深色／跟随系统、帮助与反馈。
+
+管理员完整用户管理、禁排管理、汇总和备份恢复留待后续阶段；当前可继续使用电脑端完成这些操作。
+
+## 打开与构建
+
+使用 Xcode 16 或更新版本打开 `MingDeSchedule.xcodeproj`，选择共享 Scheme `MingDeSchedule`。
+
+```bash
+xcodebuild -project MingDeSchedule.xcodeproj \
+  -scheme MingDeSchedule \
+  -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' \
+  CODE_SIGNING_ALLOWED=NO build
+```
+
+无签名构建仅验证源码和 SDK 编译，不会生成可安装 IPA，也不能把 `.app` 改名成 IPA 后安装到手机。
+
+## 数据与网络
+
+应用连接现有 NAS 排课系统的 `/api/trpc` 接口，不保存教师名单或课程副本作为独立数据源。账号密码仅用于登录请求，工程中不包含默认账号或密码。
+
+当前服务地址使用 HTTP，因此工程配置了 App Transport Security 的临时 HTTP 兼容项。正式公开发布前建议为 NAS 接口配置受信任 HTTPS 证书，再移除该兼容项。
+
+## 通知限制
+
+通知由系统 `UserNotifications` 在设备本地触发，不依赖 APNs。应用每次刷新课表时预排未来 14 天；应用未打开期间发生的新排课或调课不会自动更新本地通知，后续可接入 APNs 或服务端同步改善。
+
+## 签名与分发
+
+生成可安装 IPA 必须具有匹配 Bundle ID 的 Apple 签名证书和 provisioning profile：
+
+- 推荐 Apple Developer Program + TestFlight，教师通过邀请安装测试。
+- Ad Hoc IPA 需要先将每台测试 iPhone 的 UDID 登记到 provisioning profile。
+- 不把 Apple ID 密码、私钥或完整 provisioning 内容发到聊天中；以后由仓库管理员直接配置 GitHub Secrets。
+
+`.github/workflows/ios-build.yml` 目前只执行模拟器和真机目标的无签名编译，并检查生成的 Info.plist。签名归档与 IPA 导出将在该构建通过后另行配置。

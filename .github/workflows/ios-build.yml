@@ -1,0 +1,63 @@
+name: iOS build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios-app/**'
+      - '.github/workflows/ios-build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build iOS Simulator without signing
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          mkdir -p artifacts
+          xcodebuild -project MingDeSchedule.xcodeproj \
+            -scheme MingDeSchedule \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/MingDeDebug" \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee artifacts/ios-simulator-build.log
+
+      - name: Verify generated Info.plist
+        run: |
+          APP="$RUNNER_TEMP/MingDeDebug/Build/Products/Debug-iphonesimulator/MingDeSchedule.app"
+          test -d "$APP"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :NSAppTransportSecurity:NSAllowsArbitraryLoads' "$APP/Info.plist"
+
+      - name: Build iOS device Release without signing
+        working-directory: ios-app
+        run: |
+          set -o pipefail
+          xcodebuild -project MingDeSchedule.xcodeproj \
+            -scheme MingDeSchedule \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/MingDeRelease" \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee artifacts/ios-device-release-build.log
+
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-logs-${{ github.run_number }}
+          path: ios-app/artifacts/*.log
+          if-no-files-found: ignore
+          retention-days: 14
