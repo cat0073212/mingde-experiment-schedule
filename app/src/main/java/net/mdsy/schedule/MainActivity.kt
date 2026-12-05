@@ -255,6 +255,11 @@ fun MainScreen(
             themeMode = themeMode,
             onThemeModeChange = onThemeModeChange,
             onBack = { settingsOpen = false },
+            onLogout = {
+                settingsOpen = false
+                ReminderScheduler.cancel(context)
+                onLogout()
+            },
         )
         return
     }
@@ -297,11 +302,13 @@ fun MainScreen(
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            settings.siteTitle, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                            if (tab == 0) settings.siteTitle else if (user.isAdmin) "全部课程" else "我的课程",
+                            fontSize = 15.sp, fontWeight = FontWeight.Bold,
                             color = TextMain, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            settings.subtitle, fontSize = 11.sp, color = TextFaint,
+                            if (tab == 0) settings.subtitle else "${user.name} · ${user.employeeId}",
+                            fontSize = 11.sp, color = TextFaint,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -346,7 +353,7 @@ fun MainScreen(
                 NavigationBarItem(
                     selected = tab == 1, onClick = { tab = 1 },
                     icon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                    label = { Text("我的", fontSize = 10.sp, lineHeight = 11.sp) },
+                    label = { Text("我的课程", fontSize = 10.sp, lineHeight = 11.sp) },
                     colors = navColors(),
                 )
             }
@@ -372,12 +379,7 @@ fun MainScreen(
                     user = user, courses = courses, loading = loading,
                     onSelect = { selected = it },
                     onEdit = { editing = it },
-                    onSettings = { settingsOpen = true },
                     onAdmin = { adminOpen = true },
-                    onLogout = {
-                        ReminderScheduler.cancel(context)
-                        onLogout()
-                    },
                 )
             }
         }

@@ -6,7 +6,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,9 +24,7 @@ fun MyCoursesScreen(
     loading: Boolean,
     onSelect: (Course) -> Unit,
     onEdit: (Course) -> Unit,
-    onSettings: () -> Unit,
     onAdmin: () -> Unit,
-    onLogout: () -> Unit,
 ) {
     var keyword by remember { mutableStateOf("") }
     val isAdmin = user.isAdmin
@@ -68,11 +65,6 @@ fun MyCoursesScreen(
                         Spacer(Modifier.height(2.dp))
                         val role = if (isAdmin) "管理员" else if (user.isAssistant) "课程助理" else "教师"
                         Text("$role · ${user.employeeId}", fontSize = 12.sp, color = TextFaint)
-                    }
-                    OutlinedButton(onClick = onLogout, contentPadding = PaddingValues(horizontal = 12.dp)) {
-                        Icon(Icons.Default.ExitToApp, contentDescription = null, tint = TextSub, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("退出", fontSize = 13.sp, color = TextSub)
                     }
                 }
             }

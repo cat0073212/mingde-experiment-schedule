@@ -43,6 +43,7 @@ fun SettingsScreen(
     themeMode: String,
     onThemeModeChange: (String) -> Unit,
     onBack: () -> Unit,
+    onLogout: () -> Unit,
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("ui_settings", Context.MODE_PRIVATE) }
@@ -133,6 +134,16 @@ fun SettingsScreen(
                 Icons.Default.Settings, "关于", "明德实验排课 v${info.versionName}",
                 onClick = { showAbout = true },
             )
+        }
+
+        OutlinedButton(
+            onClick = onLogout,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(vertical = 13.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = ExamRed),
+        ) {
+            Text("退出登录", fontWeight = FontWeight.SemiBold)
         }
             Spacer(Modifier.height(24.dp))
         }
