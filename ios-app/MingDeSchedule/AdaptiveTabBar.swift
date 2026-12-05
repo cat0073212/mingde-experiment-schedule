@@ -105,7 +105,12 @@ struct AdaptiveTabBar: UIViewControllerRepresentable {
         }
 
         func tabBarController(_ controller: TabBarController, didSelect viewController: UIViewController, at index: Int) {
+            if index != 2 { parent.profilePath.removeAll() }
             parent.selection = index
+        }
+
+        func tabBarController(_ controller: TabBarController, didReselect viewController: UIViewController, at index: Int) {
+            if index == 2 { parent.profilePath.removeAll() }
         }
     }
 }

@@ -62,15 +62,21 @@ struct MyCoursesView: View {
                                     .mdFont(size: 12).foregroundStyle(Color.secondary)
                             }
                             Spacer(minLength: 8)
-                            NavigationLink(value: ProfileDestination.settings) {
+                            HStack(spacing: 8) {
                                 Image(systemName: "gearshape")
                                     .mdFont(size: 20, weight: .medium)
                                     .foregroundStyle(Color.primary)
-                                    .frame(width: 40, height: 40)
-                                    .contentShape(Rectangle())
+                                    .frame(width: 32, height: 40)
+                                Image(systemName: "chevron.right")
+                                    .mdFont(size: 14, weight: .semibold)
+                                    .foregroundStyle(Color.secondary)
                             }
-                            .buttonStyle(.plain)
+                            .frame(height: 40)
+                            .contentShape(Rectangle())
+                            .onTapGesture { profilePath.append(.settings) }
+                            .accessibilityElement(children: .ignore)
                             .accessibilityLabel("设置")
+                            .accessibilityAddTraits(.isButton)
                         }
                         .padding(.vertical, 5)
                         if store.user?.isAdmin != true && store.user?.canSchedule != 1 {
@@ -195,13 +201,17 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
-                Picker("字体大小", selection: $fontScale) {
-                    Text("较小 90%").tag(0.9)
-                    Text("标准 100%").tag(1.0)
-                    Text("较大 115%").tag(1.15)
+            }
+            Section {
+                NavigationLink {
+                    FontSizeSettingsView()
+                } label: {
+                    HStack {
+                        Label("字体大小", systemImage: "textformat.size")
+                        Spacer()
+                        Text(MDFontLevels.title(for: fontScale)).foregroundStyle(Color.secondary)
+                    }
                 }
-                .pickerStyle(.inline)
-                .labelsHidden()
             }
             Section {
                 NavigationLink(value: ProfileDestination.help) { Label("帮助与反馈", systemImage: "questionmark.circle") }
@@ -216,6 +226,65 @@ struct SettingsView: View {
         }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct FontSizeSettingsView: View {
+    @AppStorage("font_scale") private var fontScale = 1.0
+    @State private var level = 2.0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("预览字体大小")
+                    .mdFont(size: 17, weight: .medium)
+                    .padding(14)
+                    .background(Color.mdBlue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                Text("拖动下面的滑块，可设置字体大小")
+                    .mdFont(size: 17)
+                    .padding(14)
+                    .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 12))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("设置后，课表、课程名称、排课和管理页面中的文字会同步变化。")
+                    .mdFont(size: 15)
+                    .foregroundStyle(Color.secondary)
+                    .padding(14)
+                    .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 12))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(20)
+            Spacer()
+            VStack(spacing: 18) {
+                HStack {
+                    Text("A").mdFont(size: 15)
+                    Spacer()
+                    Text(MDFontLevels.title(for: fontScale)).foregroundStyle(Color.secondary)
+                    Spacer()
+                    Text("A").mdFont(size: 25, weight: .medium)
+                }
+                Slider(value: $level, in: 0...4, step: 1) { editing in
+                    if !editing { fontScale = MDFontLevels.values[Int(level)] }
+                }
+                .onChange(of: level) { newLevel in
+                    fontScale = MDFontLevels.values[Int(newLevel)]
+                }
+                HStack {
+                    ForEach(0..<5, id: \.self) { index in
+                        Circle()
+                            .fill(index == Int(level) ? Color.mdBlue : Color.secondary.opacity(0.28))
+                            .frame(width: 5, height: 5)
+                        if index < 4 { Spacer() }
+                    }
+                }
+            }
+            .padding(22)
+            .background(Color.mdSurface)
+        }
+        .background(Color.mdBackground.ignoresSafeArea())
+        .navigationTitle("设置字体大小")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { level = Double(MDFontLevels.nearestIndex(to: fontScale)) }
     }
 }
 

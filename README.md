@@ -8,7 +8,7 @@
 - 教师按权限排课、调整或删除本人课程，管理员可管理全部课程。
 - 冲突与禁排提示、406 机房权限控制、考试周和考试机房标识。
 - 当日课程展示、每日早晚课程提醒、排课须知与不再提醒设置。
-- 深色模式、三档字体大小、三类身份帮助教程与意见反馈。
+- 深色模式、独立五档字体大小与实时预览、三类身份帮助教程与意见反馈。
 - 管理员系统设置、用户权限、禁排规则、课程汇总和备份恢复。
 - iOS 版适配 iPhone Duo 纵向栏、折叠区域与双栏布局。
 
@@ -34,11 +34,11 @@ APK 可直接用于支持的应用安装流程。IPA 为未签名构建，需要
    - `ASC_KEY_ID`：App Store Connect API Key ID。
    - `ASC_ISSUER_ID`：App Store Connect API Issuer ID。
    - `ASC_API_KEY_P8_BASE64`：`.p8` 文件完整内容的 Base64 编码。
-4. 打开“Actions → iOS TestFlight → Run workflow”。Build 号每次上传必须递增；首次使用 `14`，后续上传使用新的整数。
+4. 打开“Actions → iOS TestFlight → Run workflow”。Build 号每次上传必须递增；当前使用 `15`，后续上传使用新的整数。
 5. 工作流通过 Xcode 云签名完成归档，并上传到 App Store Connect。上传后等待 Apple 处理完成，再在 TestFlight 中添加测试员；外部测试仍需按 Apple 要求完成 Beta 审核。
 
 密钥只保存在 GitHub Actions Secrets 中，不要将 `.p8` 文件或密钥值提交到源码仓库。
 
 ## 当前版本
 
-v1.13（Android versionCode 14，iOS Build 14）。
+v1.14（Android versionCode 15，iOS Build 15）。

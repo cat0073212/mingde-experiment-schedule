@@ -20,6 +20,7 @@ private enum ScheduleSheet: Identifiable {
 
 struct ScheduleView: View {
     @EnvironmentObject private var store: AppStore
+    @AppStorage("font_scale") private var fontScale = 1.0
     @State private var selectedWeek = 1
     @State private var selectedRoom = "313"
     @State private var activeSheet: ScheduleSheet?
@@ -31,6 +32,7 @@ struct ScheduleView: View {
     private var currentWeek: Int? { ScheduleConstants.week(on: Date(), firstWeekDate: store.settings.firstWeekDate) }
     private var canSchedule: Bool { store.user?.isAdmin == true || store.user?.canSchedule == 1 }
     private var canQuickCreate: Bool { canSchedule && (selectedRoom != "406" || store.user?.isAdmin == true) }
+    private var gridRowHeight: CGFloat { 58 * max(1.0, fontScale) }
     private var todayCourses: [Course] {
         guard let user = store.user else { return [] }
         return ScheduleConstants.courses(
@@ -280,7 +282,7 @@ struct ScheduleView: View {
                                     .mdFont(size: 10)
                                     .multilineTextAlignment(.center)
                                     .foregroundStyle(Color.secondary)
-                                    .frame(width: 38, height: 58)
+                                    .frame(width: 38, height: gridRowHeight)
                                     .background(Color.mdBackground.opacity(0.45))
                                 ForEach(ScheduleConstants.weekdays.indices, id: \.self) { dayIndex in
                                     gridCell(dayIndex: dayIndex, periodIndex: periodIndex, width: dayWidth)
@@ -318,9 +320,10 @@ struct ScheduleView: View {
                     VStack(spacing: 2) {
                         Text(course.courseName)
                             .mdFont(size: 10, weight: .semibold)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.72)
+                            .lineLimit(3)
+                            .minimumScaleFactor(0.85)
                             .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text(matches.count > 1 ? "\(matches.count)门课程" : course.teacherName)
                             .mdFont(size: 8)
                             .lineLimit(1)
@@ -334,7 +337,7 @@ struct ScheduleView: View {
                         .foregroundStyle(Color.secondary.opacity(0.28))
                 }
             }
-            .frame(width: width, height: 58)
+            .frame(width: width, height: gridRowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

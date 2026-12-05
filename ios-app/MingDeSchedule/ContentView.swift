@@ -32,29 +32,35 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .ignoresSafeArea()
                 .overlay(alignment: .topTrailing) {
-                    if selection == 1 || (selection == 2 && !profilePath.isEmpty) {
+                    if selection == 1 {
                         Button {
-                            if selection == 1 {
-                                UIApplication.shared.sendAction(
-                                    #selector(UIResponder.resignFirstResponder),
-                                    to: nil, from: nil, for: nil
-                                )
-                                selection = 0
-                            } else {
-                                profilePath.removeLast()
-                            }
+                            UIApplication.shared.sendAction(
+                                #selector(UIResponder.resignFirstResponder),
+                                to: nil, from: nil, for: nil
+                            )
+                            selection = 0
                         } label: {
                             Image(systemName: "chevron.left")
                                 .mdFont(size: 18, weight: .semibold)
-                                .foregroundStyle(Color.mdBlue)
-                                .frame(width: 34, height: 34)
+                                .foregroundStyle(Color.primary)
+                                .frame(width: 40, height: 40)
                                 .background(.ultraThinMaterial, in: Circle())
-                                .overlay(Circle().stroke(Color.secondary.opacity(0.18), lineWidth: 0.7))
+                                .overlay(Circle().stroke(Color.secondary.opacity(0.24), lineWidth: 0.7))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(selection == 1 ? "收起输入法并返回课表" : "返回上一页")
+                        .accessibilityLabel("收起输入法并返回课表")
                         .padding(.top, 56)
                         .padding(.trailing, 3)
+                        .offset(x: 52, y: 125)
+                    }
+                }
+                .onChange(of: selection) { selectedTab in
+                    if selectedTab != 2 { profilePath.removeAll() }
+                    if selectedTab != 1 {
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder),
+                            to: nil, from: nil, for: nil
+                        )
                     }
                 }
                 .sheet(isPresented: $showingNotice) {

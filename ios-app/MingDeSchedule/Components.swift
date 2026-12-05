@@ -1,5 +1,18 @@
 import SwiftUI
 
+enum MDFontLevels {
+    static let values: [Double] = [0.85, 0.925, 1.0, 1.1, 1.2]
+    static let titles = ["较小", "偏小", "标准", "偏大", "特大"]
+
+    static func nearestIndex(to scale: Double) -> Int {
+        values.indices.min { abs(values[$0] - scale) < abs(values[$1] - scale) } ?? 2
+    }
+
+    static func title(for scale: Double) -> String {
+        titles[nearestIndex(to: scale)]
+    }
+}
+
 private struct MDScaledFont: ViewModifier {
     @AppStorage("font_scale") private var fontScale = 1.0
     let size: CGFloat
