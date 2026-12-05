@@ -19,21 +19,10 @@ struct ContentView: View {
             } else if store.user == nil {
                 LoginView()
             } else {
-                TabView(selection: $selection) {
-                    ScheduleView()
-                        .tabItem { Label("课表", systemImage: "calendar") }.tag(0)
-                    NavigationStack {
-                        CourseFormView(onSaved: { _ in
-                            formVersion += 1
-                            selection = 0
-                        })
-                        .id(formVersion)
-                    }
-                    .tabItem { Label("排课", systemImage: "plus.square.on.square") }.tag(1)
-                    .disabled(store.user?.canSchedule != 1 && store.user?.isAdmin != true)
-                    MyCoursesView()
-                        .tabItem { Label("我的", systemImage: "person.crop.circle") }.tag(2)
-                }
+                AdaptiveTabBar(selection: $selection, formVersion: formVersion, onSaved: { _ in
+                    formVersion += 1
+                    selection = 0
+                })
                 .sheet(isPresented: $showingNotice) {
                     NoticeSheet(text: store.settings.noticeText)
                 }

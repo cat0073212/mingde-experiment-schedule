@@ -41,11 +41,18 @@
 		};
 /* End PBXFileReference section */
 
+/* Begin PBXBuildFile section */
+		000000000000000000000011 /* TabBar in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000014 /* TabBar */; };
+		000000000000000000000012 /* TabBarLottie in Frameworks */ = {isa = PBXBuildFile; productRef = 000000000000000000000015 /* TabBarLottie */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFrameworksBuildPhase section */
 		000000000000000000000002 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				000000000000000000000011 /* TabBar in Frameworks */,
+				000000000000000000000012 /* TabBarLottie in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -83,6 +90,10 @@
 			);
 			dependencies = (
 			);
+			packageProductDependencies = (
+				000000000000000000000014 /* TabBar */,
+				000000000000000000000015 /* TabBarLottie */,
+			);
 			fileSystemSynchronizedGroups = (
 				000000000000000000000001 /* MingDeSchedule */,
 			);
@@ -116,6 +127,9 @@
 			);
 			mainGroup = 000000000000000000000003;
 			minimizedProjectFileRepresentations = 1;
+			packageReferences = (
+				000000000000000000000013 /* XCRemoteSwiftPackageReference "TabBar" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 000000000000000000000004 /* Products */;
 			projectDirPath = "";
@@ -125,6 +139,30 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		000000000000000000000013 /* XCRemoteSwiftPackageReference "TabBar" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sunimp/TabBar.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 0.3.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		000000000000000000000014 /* TabBar */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 000000000000000000000013 /* XCRemoteSwiftPackageReference "TabBar" */;
+			productName = TabBar;
+		};
+		000000000000000000000015 /* TabBarLottie */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 000000000000000000000013 /* XCRemoteSwiftPackageReference "TabBar" */;
+			productName = TabBarLottie;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin PBXResourcesBuildPhase section */
 		000000000000000000000009 /* Resources */ = {
@@ -264,7 +302,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "明德实验排课";
 				INFOPLIST_FILE = Configuration/Info.plist;
@@ -275,7 +313,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = net.mdsy.schedule;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -288,7 +326,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "明德实验排课";
 				INFOPLIST_FILE = Configuration/Info.plist;
@@ -299,7 +337,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = net.mdsy.schedule;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

@@ -16,7 +16,12 @@
 
 ## 打开与构建
 
-使用 Xcode 16 或更新版本打开 `MingDeSchedule.xcodeproj`，选择共享 Scheme `MingDeSchedule`。
+iPhoneDuo 适配需要 **Xcode 27.1 或更新版本**与 iOS 27.1 SDK；打开 `MingDeSchedule.xcodeproj`，选择共享 Scheme `MingDeSchedule`。最低运行版本仍为 iOS 16.0，旧系统不会加载 Duo 专用 API。
+
+首次构建会由 Swift Package Manager 获取：
+
+- `sunimp/TabBar` 0.3.0：浮动胶囊、液态选中、角标、纵向栏轨道及遮挡区避让。
+- `TabBarLottie` 与 `airbnb/lottie-ios`：三个标签的 Lottie 选中动画。
 
 ```bash
 xcodebuild -project MingDeSchedule.xcodeproj \
@@ -27,6 +32,19 @@ xcodebuild -project MingDeSchedule.xcodeproj \
 ```
 
 无签名构建仅验证源码和 SDK 编译，不会生成可安装 IPA，也不能把 `.app` 改名成 IPA 后安装到手机。
+
+## iPhoneDuo 布局
+
+- 闭合外屏竖握／横握：单栏；标签栏跟随系统纵向栏轨道，仅显示图标。
+- 展开内屏横握：左侧机房课表、右侧课程总览；标签栏位于系统侧边轨道。
+- 展开内屏竖握：保留双栏，标签栏回到底部横向。
+- 半折叠：iOS 27.1 `ArrangementView` 按有效折叠区域分栏，避免交互控件跨折痕。
+- 普通 iPhone 与外屏继续使用单栏；尺寸变化依据横纵 size class，不按设备型号硬编码。
+- 课表角标显示今日课程数量；长按纵向标签栏可展开标题，横向保留液态选中效果。
+
+TabBar 上游说明其玻璃效果在运行时使用少量私有 UIKit／QuartzCore API，并自动降级到公开 API。当前用于 TestFlight 前技术验证；正式上架 App Store 前需单独评估审核风险。第三方许可随应用资源打包在 `ThirdParty` 目录。
+
+Duo 各姿态、动画和双栏交互仍需在 Xcode 27.1 Device Hub 或真机上复核；云端无签名构建不构成视觉与交互验收。
 
 ## 数据与网络
 
