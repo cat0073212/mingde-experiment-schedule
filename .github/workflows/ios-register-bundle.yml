@@ -1,0 +1,37 @@
+name: iOS Register Bundle ID
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  register-bundle-id:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+      BUNDLE_ID: net.mdsy.schedule
+      BUNDLE_NAME: MingDe Experiment Schedule
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Prepare App Store Connect API key
+        run: |
+          set -euo pipefail
+          AUTH_KEY_PATH="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s' "$ASC_API_KEY_P8_BASE64" | base64 -d > "$AUTH_KEY_PATH"
+          chmod 600 "$AUTH_KEY_PATH"
+          test -s "$AUTH_KEY_PATH"
+          echo "AUTH_KEY_PATH=$AUTH_KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: Register explicit iOS bundle ID
+        run: python3 scripts/ensure_bundle_id.py
+
+      - name: Remove temporary API key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
