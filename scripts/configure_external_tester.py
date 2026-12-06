@@ -1,0 +1,143 @@
+import base64
+import json
+import os
+import subprocess
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+API = "https://api.appstoreconnect.apple.com"
+APP_ID = os.environ.get("ASC_APP_ID", "6843432234")
+BUILD_VERSION = os.environ.get("BUILD_VERSION", "15")
+GROUP_NAME = os.environ.get("BETA_GROUP_NAME", "明德外部测试")
+TESTER_EMAIL = os.environ["TESTER_EMAIL"]
+
+
+def b64url(value):
+    return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+
+
+def der_integer(data, index):
+    if data[index] != 2:
+        raise ValueError("Invalid ECDSA signature integer")
+    index += 1
+    length = data[index]
+    index += 1
+    if length & 0x80:
+        count = length & 0x7F
+        length = int.from_bytes(data[index:index + count], "big")
+        index += count
+    return data[index:index + length], index + length
+
+
+def es256_signature(der):
+    start = 2 + (der[1] & 0x7F) + 1 if der[1] & 0x80 else 2
+    r, index = der_integer(der, start)
+    s, _ = der_integer(der, index)
+    return r.lstrip(b"\x00").rjust(32, b"\x00") + s.lstrip(b"\x00").rjust(32, b"\x00")
+
+
+def token():
+    now = int(time.time())
+    header = b64url(json.dumps({"alg": "ES256", "kid": os.environ["ASC_KEY_ID"], "typ": "JWT"}, separators=(",", ":")).encode())
+    payload = b64url(json.dumps({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}, separators=(",", ":")).encode())
+    signing_input = f"{header}.{payload}".encode("ascii")
+    der = subprocess.run(["openssl", "dgst", "-sha256", "-sign", os.environ["AUTH_KEY_PATH"]], input=signing_input, capture_output=True, check=True).stdout
+    return f"{header}.{payload}.{b64url(es256_signature(der))}"
+
+
+def api_request(method, path, payload=None, conflict_ok=False):
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    req = urllib.request.Request(API + path, data=body, method=method, headers={
+        "Authorization": "Bearer " + token(), "Accept": "application/json",
+        "Content-Type": "application/json", "User-Agent": "MingDeSchedule-TestFlight",
+    })
+    try:
+        with urllib.request.urlopen(req, timeout=60) as response:
+            content = response.read()
+            return response.status, json.loads(content) if content else None
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", errors="replace")
+        if conflict_ok and error.code == 409:
+            return error.code, json.loads(detail) if detail else None
+        raise RuntimeError(f"App Store Connect API {error.code}: {detail[:1600]}") from error
+
+
+def get(path):
+    return api_request("GET", path)[1]
+
+
+def relationship(resource_type, resource_id):
+    return {"data": [{"type": resource_type, "id": resource_id}]}
+
+
+query = urllib.parse.urlencode({"filter[app]": APP_ID, "filter[version]": BUILD_VERSION, "limit": 1})
+builds = get("/v1/builds?" + query).get("data", [])
+if not builds:
+    raise RuntimeError("未查询到 Build 15")
+build = builds[0]
+if build.get("attributes", {}).get("processingState") != "VALID":
+    raise RuntimeError("Build 15 尚未处理为 VALID")
+build_id = build["id"]
+if build.get("attributes", {}).get("usesNonExemptEncryption") is None:
+    api_request("PATCH", f"/v1/builds/{build_id}", {
+        "data": {"type": "builds", "id": build_id, "attributes": {"usesNonExemptEncryption": False}}
+    })
+
+groups = get("/v1/betaGroups?" + urllib.parse.urlencode({"filter[app]": APP_ID, "limit": 200})).get("data", [])
+group = next((item for item in groups if item.get("attributes", {}).get("name") == GROUP_NAME), None)
+if group is None:
+    _, created = api_request("POST", "/v1/betaGroups", {
+        "data": {
+            "type": "betaGroups",
+            "attributes": {"name": GROUP_NAME, "isInternalGroup": False, "publicLinkEnabled": False},
+            "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}},
+        }
+    })
+    group = created["data"]
+group_id = group["id"]
+api_request("POST", f"/v1/builds/{build_id}/relationships/betaGroups", relationship("betaGroups", group_id), conflict_ok=True)
+
+testers = get("/v1/betaTesters?" + urllib.parse.urlencode({"filter[email]": TESTER_EMAIL, "limit": 1})).get("data", [])
+if testers:
+    tester_id = testers[0]["id"]
+    group_testers = get(f"/v1/betaGroups/{group_id}/betaTesters?limit=200").get("data", [])
+    if not any(item["id"] == tester_id for item in group_testers):
+        api_request("POST", f"/v1/betaGroups/{group_id}/relationships/betaTesters", relationship("betaTesters", tester_id))
+else:
+    _, created_tester = api_request("POST", "/v1/betaTesters", {
+        "data": {
+            "type": "betaTesters",
+            "attributes": {"email": TESTER_EMAIL},
+            "relationships": {"betaGroups": relationship("betaGroups", group_id)},
+        }
+    })
+    tester_id = created_tester["data"]["id"]
+
+beta_detail = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]
+attributes = beta_detail.get("attributes", {})
+updates = {}
+if not attributes.get("autoNotifyEnabled"):
+    updates["autoNotifyEnabled"] = True
+if not attributes.get("whatToTest"):
+    updates["whatToTest"] = "请测试登录、机房课表查看、排课与调整课程、字体大小切换和课程提醒。"
+if updates:
+    api_request("PATCH", f"/v1/buildBetaDetails/{beta_detail['id']}", {
+        "data": {"type": "buildBetaDetails", "id": beta_detail["id"], "attributes": updates}
+    })
+
+current = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]["attributes"]
+if current.get("externalBuildState") == "READY_FOR_BETA_SUBMISSION":
+    api_request("POST", "/v1/betaAppReviewSubmissions", {
+        "data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": build_id}}}}
+    }, conflict_ok=True)
+    current = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]["attributes"]
+
+print(json.dumps({
+    "version": "1.14", "build": BUILD_VERSION, "group": GROUP_NAME,
+    "tester": "added_to_external_group",
+    "internalBuildState": current.get("internalBuildState"),
+    "externalBuildState": current.get("externalBuildState"),
+    "autoNotifyEnabled": current.get("autoNotifyEnabled"),
+}, ensure_ascii=False), flush=True)
