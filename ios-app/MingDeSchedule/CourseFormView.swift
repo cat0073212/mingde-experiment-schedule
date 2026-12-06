@@ -15,8 +15,10 @@ struct ConflictItem: Identifiable {
 
 struct CourseFormView: View {
     @EnvironmentObject private var store: AppStore
+    @Environment(\.dismiss) private var dismiss
     private let editing: Course?
     private let onSaved: (String) -> Void
+    private let onBack: (() -> Void)?
 
     @State private var name: String
     @State private var teacher: String
@@ -30,9 +32,15 @@ struct CourseFormView: View {
     @State private var error: String?
     @State private var conflicts: [ConflictItem] = []
 
-    init(editing: Course? = nil, prefill: QuickCreate? = nil, onSaved: @escaping (String) -> Void = { _ in }) {
+    init(
+        editing: Course? = nil,
+        prefill: QuickCreate? = nil,
+        onSaved: @escaping (String) -> Void = { _ in },
+        onBack: (() -> Void)? = nil
+    ) {
         self.editing = editing
         self.onSaved = onSaved
+        self.onBack = onBack
         _name = State(initialValue: editing?.courseName ?? "")
         _teacher = State(initialValue: editing?.teacherName ?? "")
         _classInfo = State(initialValue: editing?.classInfo ?? "")
@@ -156,6 +164,24 @@ struct CourseFormView: View {
         .background(Color.mdBackground.ignoresSafeArea())
         .navigationTitle(editing == nil ? "手机排课" : "调整课程")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(onBack != nil || editing != nil)
+        .toolbar {
+            if let onBack {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: onBack) {
+                        Image(systemName: "chevron.left")
+                    }
+                    .accessibilityLabel("返回课表")
+                }
+            } else if editing != nil {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "chevron.left")
+                    }
+                    .accessibilityLabel("返回")
+                }
+            }
+        }
         .scrollDismissesKeyboard(.interactively)
         .onAppear {
             if teacher.isEmpty { teacher = store.user?.name ?? "" }

@@ -7,6 +7,24 @@ private struct HelpFAQ: Identifiable {
     let steps: [String]
     let tip: String
     let icon: String
+    var diagram: String {
+        switch icon {
+        case "person.crop.circle.badge.checkmark": return "login"
+        case "plus.square.on.square": return "create"
+        case "exclamationmark.triangle": return "conflict"
+        case "square.and.pencil": return "adjust"
+        case "bell.badge": return "reminders"
+        case "eye": return "readonly"
+        case "person.3": return "all_courses"
+        case "magnifyingglass": return "search"
+        case "person.badge.shield.checkmark": return "admin"
+        case "calendar.badge.clock": return "admin_settings"
+        case "person.2.badge.gearshape": return "admin_users"
+        case "externaldrive.badge.timemachine": return "admin_backup"
+        case "arrow.down.app": return "update"
+        default: return "login"
+        }
+    }
     var id: String { question }
 }
 
@@ -109,12 +127,7 @@ private struct HelpDetailView: View {
                 Text(helpRoles[faq.category]).mdFont(size: 12, weight: .bold).foregroundStyle(Color.mdBlue)
                 Text(faq.question).mdFont(size: 22, weight: .bold)
                 Text(faq.answer).foregroundStyle(Color.secondary)
-                SectionCard {
-                    Image(systemName: faq.icon).mdFont(size: 42).foregroundStyle(Color.mdBlue)
-                        .frame(maxWidth: .infinity).padding(.vertical, 22)
-                    Text("操作示意图").mdFont(size: 12).foregroundStyle(Color.secondary)
-                        .frame(maxWidth: .infinity)
-                }
+                HelpIllustration(kind: faq.diagram)
                 Text("操作步骤").mdFont(size: 17, weight: .semibold)
                 ForEach(faq.steps.indices, id: \.self) { index in
                     HStack(alignment: .top, spacing: 12) {
@@ -132,5 +145,164 @@ private struct HelpDetailView: View {
         .background(Color.mdBackground.ignoresSafeArea())
         .navigationTitle("问题详情")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct HelpIllustration: View {
+    let kind: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("操作示意图").mdFont(size: 11).foregroundStyle(Color.secondary)
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color.mdBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.secondary.opacity(0.16), lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch kind {
+        case "login":
+            MockField(label: "教师工号", value: "请输入工号")
+            MockField(label: "登录密码", value: "••••••••")
+            MockButton("登录")
+        case "create":
+            MockButton("导航：课表　＋ 排课　我的课程")
+            MockField(label: "课程名称", value: "例如：计算机基础")
+            MockField(label: "班级信息", value: "例如：2026级1班")
+            MockChips(labels: ["313机房", "星期一", "1-2节"])
+        case "conflict":
+            MockChips(labels: ["313机房", "406机房"])
+            MockNotice("该时段已有课程，请更换机房或时间", error: true)
+        case "adjust":
+            MockCourse(title: "计算机基础", subtitle: "313机房 · 星期一 1-2节")
+            MockButton("调整课程")
+        case "reminders", "notifications":
+            MockNotice("08:00　今日课程提醒：查看今天的课程")
+            MockNotice("18:30　明日课程提醒：查看明天的课程")
+            if kind == "notifications" { MockButton("设置 → 通知 → 开启课程提醒") }
+        case "readonly":
+            MockNotice("排课权限已关闭，当前仅可查看课程", error: true)
+            MockCourse(title: "今日全体课程", subtitle: "显示教师、机房、班级与周次")
+        case "all_courses":
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text("1-2节｜计算机基础").mdFont(size: 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text("313机房").mdFont(size: 18, weight: .bold).foregroundStyle(Color.mdBlue)
+                }
+                Text("张老师 · 2026级1班 · 1-8周").mdFont(size: 11).foregroundStyle(Color.secondary)
+            }
+            .padding(10)
+            .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 9))
+        case "search":
+            MockField(label: "搜索课程", value: "课程名 / 教师 / 班级 / 机房")
+            MockCourse(title: "计算机基础", subtitle: "313机房 · 张老师")
+        case "admin", "admin_users":
+            if kind == "admin" { MockButton("我的课程 → 进入管理中心") }
+            MockChips(labels: ["系统设置", "用户管理", "禁排管理"])
+            if kind == "admin_users" {
+                MockNotice("张老师　允许排课：开启／关闭")
+                MockNotice("313 · 星期一 · 1-2节：禁止排课", error: true)
+            }
+        case "admin_settings":
+            MockField(label: "排课须知", value: "请按时到机房上课……")
+            MockField(label: "第一周周一日期", value: "2026-09-07")
+            MockButton("保存设置")
+        case "admin_backup":
+            MockCourse(title: "计算机基础 · 张老师", subtitle: "课头 1 · 人数 50 · 学时 16 · 人时 800")
+            MockButton("导出并保存完整备份")
+            MockButton("选择备份 JSON → 确认覆盖并恢复")
+            MockNotice("恢复前先备份，谨慎确认覆盖操作", error: true)
+        case "update":
+            MockNotice("TestFlight：接受测试邀请后安装或更新")
+            MockButton("设置 → 关于 → 查看版本信息")
+        default:
+            MockCourse(title: "明德实验排课", subtitle: "按照下方步骤完成操作")
+        }
+    }
+}
+
+private struct MockField: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).mdFont(size: 11).foregroundStyle(Color.secondary)
+            Text(value).mdFont(size: 12).foregroundStyle(Color.secondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.14), lineWidth: 1))
+        }
+    }
+}
+
+private struct MockButton: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title).mdFont(size: 12, weight: .medium).foregroundStyle(.white)
+            .lineLimit(1).minimumScaleFactor(0.75)
+            .frame(maxWidth: .infinity)
+            .padding(10)
+            .background(Color.mdBlue, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+private struct MockChips: View {
+    let labels: [String]
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(labels, id: \.self) { label in
+                Text(label).mdFont(size: 10).foregroundStyle(Color.mdBlue)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .padding(.horizontal, 7).padding(.vertical, 6)
+                    .background(Color.mdBlue.opacity(0.08), in: RoundedRectangle(cornerRadius: 7))
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.mdBlue.opacity(0.35), lineWidth: 1))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct MockNotice: View {
+    let text: String
+    var error = false
+    init(_ text: String, error: Bool = false) {
+        self.text = text
+        self.error = error
+    }
+
+    var body: some View {
+        Text(text).mdFont(size: 12)
+            .foregroundStyle(error ? Color.mdExam : Color.mdBlueDark)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background((error ? Color.mdExam : Color.mdBlue).opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+private struct MockCourse: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).mdFont(size: 13, weight: .semibold)
+            Text(subtitle).mdFont(size: 11).foregroundStyle(Color.secondary)
+                .lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.secondary.opacity(0.14), lineWidth: 1))
     }
 }

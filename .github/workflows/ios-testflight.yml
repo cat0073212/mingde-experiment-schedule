@@ -7,7 +7,7 @@ on:
         description: '本次上传的 Build 号（每次上传必须递增）'
         required: true
         type: string
-        default: '15'
+        default: '16'
 
 permissions:
   contents: read

@@ -31,29 +31,6 @@ struct ContentView: View {
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .ignoresSafeArea()
-                .overlay(alignment: .topTrailing) {
-                    if selection == 1 {
-                        Button {
-                            UIApplication.shared.sendAction(
-                                #selector(UIResponder.resignFirstResponder),
-                                to: nil, from: nil, for: nil
-                            )
-                            selection = 0
-                        } label: {
-                            Image(systemName: "chevron.left")
-                                .mdFont(size: 18, weight: .semibold)
-                                .foregroundStyle(Color.primary)
-                                .frame(width: 40, height: 40)
-                                .background(.ultraThinMaterial, in: Circle())
-                                .overlay(Circle().stroke(Color.secondary.opacity(0.24), lineWidth: 0.7))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("收起输入法并返回课表")
-                        .padding(.top, 56)
-                        .padding(.trailing, 3)
-                        .offset(x: 52, y: 125)
-                    }
-                }
                 .onChange(of: selection) { selectedTab in
                     if selectedTab != 2 { profilePath.removeAll() }
                     if selectedTab != 1 {

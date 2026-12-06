@@ -37,7 +37,13 @@ struct AdaptiveTabBar: UIViewControllerRepresentable {
         )
         let form = UIHostingController(
             rootView: NavigationStack {
-                CourseFormView(onSaved: onSaved).id(formVersion)
+                CourseFormView(onSaved: onSaved, onBack: {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder),
+                        to: nil, from: nil, for: nil
+                    )
+                    selection = 0
+                }).id(formVersion)
             }
             .mdAppFont()
             .environmentObject(store)
@@ -58,10 +64,20 @@ struct AdaptiveTabBar: UIViewControllerRepresentable {
         if controller.selectedIndex != selection {
             controller.selectedIndex = selection
         }
-        var style = controller.style
-        style.titleFont = .systemFont(ofSize: 10 * fontScale, weight: .semibold)
-        controller.style = style
-        controller.reloadTabBarItems(items())
+        let titleFont = UIFont.systemFont(ofSize: 10 * fontScale, weight: .semibold)
+        if controller.style.titleFont != titleFont {
+            var style = controller.style
+            style.titleFont = titleFont
+            controller.style = style
+        }
+        let updatedItems = items()
+        if itemSignatures(controller.tabBar.items) != itemSignatures(updatedItems) {
+            controller.reloadTabBarItems(updatedItems)
+        }
+    }
+
+    private func itemSignatures(_ items: [TabBarItem]) -> [String] {
+        items.map { "\($0.id)|\($0.title)|\($0.badgeValue ?? "")" }
     }
 
     private func items() -> [TabBarItem] {

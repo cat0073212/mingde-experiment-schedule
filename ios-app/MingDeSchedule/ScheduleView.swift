@@ -399,6 +399,7 @@ struct ScheduleView: View {
 }
 
 private struct ScheduleWeekChip: View {
+    @AppStorage("font_scale") private var fontScale = 1.0
     let week: Int
     let selected: Bool
     let current: Bool
@@ -408,16 +409,16 @@ private struct ScheduleWeekChip: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Text("\(week)周").mdFont(size: 13, weight: .medium)
+                Text("\(week)周").mdFont(size: 13, weight: .medium).lineLimit(1)
                 if current && selected {
-                    Text("本周").mdFont(size: 10).opacity(0.85)
+                    Text("本周").mdFont(size: 10).lineLimit(1).opacity(0.85)
                 } else if current {
                     Circle().fill(Color.red.opacity(0.65)).frame(width: 6, height: 6)
                 }
             }
             .foregroundStyle(selected ? Color.white : Color.primary)
             .padding(.horizontal, 12)
-            .frame(width: current ? 76 : 56, height: 30)
+            .frame(width: CGFloat(current ? 80 : 56) * CGFloat(max(1.0, fontScale)), height: 30)
             .background(
                 Capsule().fill(selected ? Color.mdBlue : (exam ? Color.mdExam.opacity(0.045) : Color.mdSurface))
             )
