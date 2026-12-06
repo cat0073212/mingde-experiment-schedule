@@ -9,7 +9,7 @@ import urllib.request
 
 API = "https://api.appstoreconnect.apple.com"
 APP_ID = os.environ.get("ASC_APP_ID", "6843432234")
-BUILD_VERSION = os.environ.get("BUILD_VERSION", "17")
+BUILD_VERSION = os.environ.get("BUILD_VERSION", "18")
 GROUP_NAME = os.environ.get("BETA_GROUP_NAME", "明德外部测试")
 TESTER_EMAIL = os.environ["TESTER_EMAIL"]
 

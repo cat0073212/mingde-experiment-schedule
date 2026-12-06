@@ -444,11 +444,12 @@ private struct TodayCourseRow: View {
                     .mdFont(size: 13, weight: .medium)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if showAll {
-                    Text("\(course.room)机房")
-                        .mdFont(size: 18, weight: .bold)
-                        .foregroundStyle(Color.mdBlueDark)
-                }
+                Text("\(course.room)机房")
+                    .mdFont(size: 18, weight: .bold)
+                    .foregroundStyle(Color.mdBlueDark)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .layoutPriority(1)
             }
             Text(detail)
                 .mdFont(size: 11)
@@ -466,7 +467,7 @@ private struct TodayCourseRow: View {
     }
 
     private var detail: String {
-        let prefix = showAll ? "\(course.teacherName) · " : "\(course.room)机房 · "
+        let prefix = showAll ? "\(course.teacherName) · " : ""
         let students = course.studentCount > 0 ? " · \(course.studentCount)人" : ""
         return prefix + "\(course.classInfo) · \(ScheduleConstants.formatWeeks(course.weekLabels))" + students
     }
