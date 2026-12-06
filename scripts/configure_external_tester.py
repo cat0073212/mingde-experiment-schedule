@@ -213,10 +213,16 @@ if review_attributes.get("demoAccountRequired"):
 missing_review_fields = [field for field in required_review_fields if not review_attributes.get(field)]
 
 current = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]["attributes"]
+review_submission = "not_submitted" if missing_review_fields else "submitted_or_already_submitted"
 if current.get("externalBuildState") == "READY_FOR_BETA_SUBMISSION" and not missing_review_fields:
-    api_request("POST", "/v1/betaAppReviewSubmissions", {
-        "data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": build_id}}}}
-    }, conflict_ok=True)
+    try:
+        api_request("POST", "/v1/betaAppReviewSubmissions", {
+            "data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": build_id}}}}
+        }, conflict_ok=True)
+    except RuntimeError as error:
+        if "ANOTHER_BUILD_IN_REVIEW" not in str(error):
+            raise
+        review_submission = "waiting_for_previous_build_review"
     current = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]["attributes"]
 
 print(json.dumps({
@@ -226,5 +232,5 @@ print(json.dumps({
     "externalBuildState": current.get("externalBuildState"),
     "autoNotifyEnabled": current.get("autoNotifyEnabled"),
     "missingReviewFields": missing_review_fields,
-    "reviewSubmission": "not_submitted" if missing_review_fields else "submitted_or_already_submitted",
+    "reviewSubmission": review_submission,
 }, ensure_ascii=False), flush=True)
