@@ -52,7 +52,7 @@ def token():
     return f"{header}.{payload}.{b64url(es256_signature(der))}"
 
 
-def api_request(method, path, payload=None):
+def api_request(method, path, payload=None, conflict_ok=False):
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
     req = urllib.request.Request(API + path, data=body, method=method, headers={
         "Authorization": "Bearer " + token(),
@@ -66,6 +66,8 @@ def api_request(method, path, payload=None):
             return response.status, json.loads(content) if content else None
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")
+        if conflict_ok and error.code == 409:
+            return error.code, json.loads(detail) if detail else None
         raise RuntimeError(f"App Store Connect API {error.code}: {detail[:1400]}") from error
 
 
@@ -118,9 +120,10 @@ if group is None:
     group = created["data"]
 group_id = group["id"]
 
-build_groups = get(f"/v1/builds/{build_id}/betaGroups?limit=200").get("data", [])
-if not any(item["id"] == group_id for item in build_groups):
-    api_request("POST", f"/v1/builds/{build_id}/relationships/betaGroups", relationship("betaGroups", group_id))
+api_request(
+    "POST", f"/v1/builds/{build_id}/relationships/betaGroups",
+    relationship("betaGroups", group_id), conflict_ok=True,
+)
 
 tester_query = urllib.parse.urlencode({"filter[email]": TESTER_EMAIL, "limit": 1})
 testers = get("/v1/betaTesters?" + tester_query).get("data", [])
