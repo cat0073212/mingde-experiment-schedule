@@ -116,15 +116,33 @@ else:
     tester_id = created_tester["data"]["id"]
 
 beta_detail = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]
-attributes = beta_detail.get("attributes", {})
-updates = {}
-if not attributes.get("autoNotifyEnabled"):
-    updates["autoNotifyEnabled"] = True
-if not attributes.get("whatToTest"):
-    updates["whatToTest"] = "请测试登录、机房课表查看、排课与调整课程、字体大小切换和课程提醒。"
-if updates:
+if not beta_detail.get("attributes", {}).get("autoNotifyEnabled"):
     api_request("PATCH", f"/v1/buildBetaDetails/{beta_detail['id']}", {
-        "data": {"type": "buildBetaDetails", "id": beta_detail["id"], "attributes": updates}
+        "data": {
+            "type": "buildBetaDetails", "id": beta_detail["id"],
+            "attributes": {"autoNotifyEnabled": True},
+        }
+    })
+
+whats_new = "请测试登录、机房课表查看、排课与调整课程、字体大小切换和课程提醒。"
+localizations = get("/v1/betaBuildLocalizations?" + urllib.parse.urlencode({
+    "filter[build]": build_id, "limit": 50,
+})).get("data", [])
+localization = next((item for item in localizations if item.get("attributes", {}).get("locale") == "zh-Hans"), None)
+if localization is None:
+    api_request("POST", "/v1/betaBuildLocalizations", {
+        "data": {
+            "type": "betaBuildLocalizations",
+            "attributes": {"locale": "zh-Hans", "whatsNew": whats_new},
+            "relationships": {"build": {"data": {"type": "builds", "id": build_id}}},
+        }
+    })
+elif localization.get("attributes", {}).get("whatsNew") != whats_new:
+    api_request("PATCH", f"/v1/betaBuildLocalizations/{localization['id']}", {
+        "data": {
+            "type": "betaBuildLocalizations", "id": localization["id"],
+            "attributes": {"whatsNew": whats_new},
+        }
     })
 
 current = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]["attributes"]
