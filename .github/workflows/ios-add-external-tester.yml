@@ -22,7 +22,7 @@ jobs:
       DEMO_ACCOUNT_NAME: ${{ secrets.DEMO_ACCOUNT_NAME }}
       DEMO_ACCOUNT_PASSWORD: ${{ secrets.DEMO_ACCOUNT_PASSWORD }}
       ASC_APP_ID: 6843432234
-      BUILD_VERSION: '15'
+      BUILD_VERSION: '16'
       BETA_GROUP_NAME: 明德外部测试
     steps:
       - name: Checkout source

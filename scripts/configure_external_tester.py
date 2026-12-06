@@ -9,7 +9,7 @@ import urllib.request
 
 API = "https://api.appstoreconnect.apple.com"
 APP_ID = os.environ.get("ASC_APP_ID", "6843432234")
-BUILD_VERSION = os.environ.get("BUILD_VERSION", "15")
+BUILD_VERSION = os.environ.get("BUILD_VERSION", "16")
 GROUP_NAME = os.environ.get("BETA_GROUP_NAME", "明德外部测试")
 TESTER_EMAIL = os.environ["TESTER_EMAIL"]
 
@@ -73,12 +73,15 @@ def relationship(resource_type, resource_id):
 
 
 query = urllib.parse.urlencode({"filter[app]": APP_ID, "filter[version]": BUILD_VERSION, "limit": 1})
-builds = get("/v1/builds?" + query).get("data", [])
-if not builds:
-    raise RuntimeError("未查询到 Build 15")
-build = builds[0]
-if build.get("attributes", {}).get("processingState") != "VALID":
-    raise RuntimeError("Build 15 尚未处理为 VALID")
+build = None
+for _ in range(50):
+    builds = get("/v1/builds?" + query).get("data", [])
+    if builds and builds[0].get("attributes", {}).get("processingState") == "VALID":
+        build = builds[0]
+        break
+    time.sleep(10)
+if build is None:
+    raise RuntimeError(f"Build {BUILD_VERSION} 尚未处理为 VALID")
 build_id = build["id"]
 if build.get("attributes", {}).get("usesNonExemptEncryption") is None:
     api_request("PATCH", f"/v1/builds/{build_id}", {
