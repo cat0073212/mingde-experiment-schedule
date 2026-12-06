@@ -100,9 +100,10 @@ while True:
     time.sleep(20)
 
 build_id = build["id"]
-api_request("PATCH", f"/v1/builds/{build_id}", {
-    "data": {"type": "builds", "id": build_id, "attributes": {"usesNonExemptEncryption": False}}
-})
+if build.get("attributes", {}).get("usesNonExemptEncryption") is None:
+    api_request("PATCH", f"/v1/builds/{build_id}", {
+        "data": {"type": "builds", "id": build_id, "attributes": {"usesNonExemptEncryption": False}}
+    })
 
 groups = get("/v1/betaGroups?" + urllib.parse.urlencode({"filter[app]": APP_ID, "limit": 200})).get("data", [])
 group = next((item for item in groups if item.get("attributes", {}).get("name") == GROUP_NAME), None)
@@ -139,9 +140,10 @@ else:
     tester_id = created_tester["data"]["id"]
 
 beta_detail = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]
-api_request("PATCH", f"/v1/buildBetaDetails/{beta_detail['id']}", {
-    "data": {"type": "buildBetaDetails", "id": beta_detail["id"], "attributes": {"autoNotifyEnabled": True}}
-})
+if not beta_detail.get("attributes", {}).get("autoNotifyEnabled"):
+    api_request("PATCH", f"/v1/buildBetaDetails/{beta_detail['id']}", {
+        "data": {"type": "buildBetaDetails", "id": beta_detail["id"], "attributes": {"autoNotifyEnabled": True}}
+    })
 final_detail = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]["attributes"]
 print(json.dumps({
     "version": "1.14",
