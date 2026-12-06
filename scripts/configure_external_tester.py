@@ -172,8 +172,41 @@ elif app_updates:
         }
     })
 
+review_detail = get(f"/v1/apps/{APP_ID}/betaAppReviewDetail")["data"]
+review_attributes = review_detail.get("attributes", {})
+review_updates = {}
+secret_fields = {
+    "contactFirstName": "REVIEW_CONTACT_FIRST_NAME",
+    "contactLastName": "REVIEW_CONTACT_LAST_NAME",
+    "contactPhone": "REVIEW_CONTACT_PHONE",
+    "contactEmail": "REVIEW_CONTACT_EMAIL",
+    "demoAccountName": "DEMO_ACCOUNT_NAME",
+    "demoAccountPassword": "DEMO_ACCOUNT_PASSWORD",
+}
+for attribute, environment_name in secret_fields.items():
+    value = os.environ.get(environment_name, "").strip()
+    if value and not review_attributes.get(attribute):
+        review_updates[attribute] = value
+if not review_attributes.get("contactEmail") and "contactEmail" not in review_updates:
+    review_updates["contactEmail"] = TESTER_EMAIL
+if os.environ.get("DEMO_ACCOUNT_NAME") and os.environ.get("DEMO_ACCOUNT_PASSWORD"):
+    review_updates["demoAccountRequired"] = True
+if review_updates:
+    api_request("PATCH", f"/v1/betaAppReviewDetails/{review_detail['id']}", {
+        "data": {
+            "type": "betaAppReviewDetails", "id": review_detail["id"],
+            "attributes": review_updates,
+        }
+    })
+    review_attributes.update(review_updates)
+
+required_review_fields = ["contactFirstName", "contactLastName", "contactPhone", "contactEmail"]
+if review_attributes.get("demoAccountRequired"):
+    required_review_fields.extend(["demoAccountName", "demoAccountPassword"])
+missing_review_fields = [field for field in required_review_fields if not review_attributes.get(field)]
+
 current = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]["attributes"]
-if current.get("externalBuildState") == "READY_FOR_BETA_SUBMISSION":
+if current.get("externalBuildState") == "READY_FOR_BETA_SUBMISSION" and not missing_review_fields:
     api_request("POST", "/v1/betaAppReviewSubmissions", {
         "data": {"type": "betaAppReviewSubmissions", "relationships": {"build": {"data": {"type": "builds", "id": build_id}}}}
     }, conflict_ok=True)
@@ -185,4 +218,6 @@ print(json.dumps({
     "internalBuildState": current.get("internalBuildState"),
     "externalBuildState": current.get("externalBuildState"),
     "autoNotifyEnabled": current.get("autoNotifyEnabled"),
+    "missingReviewFields": missing_review_fields,
+    "reviewSubmission": "not_submitted" if missing_review_fields else "submitted_or_already_submitted",
 }, ensure_ascii=False), flush=True)
