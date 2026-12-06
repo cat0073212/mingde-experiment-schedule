@@ -191,7 +191,11 @@ if not review_attributes.get("contactEmail") and "contactEmail" not in review_up
     review_updates["contactEmail"] = TESTER_EMAIL
 if os.environ.get("DEMO_ACCOUNT_NAME") and os.environ.get("DEMO_ACCOUNT_PASSWORD"):
     review_updates["demoAccountRequired"] = True
-if review_updates:
+contact_fields_ready = all(
+    review_attributes.get(field) or review_updates.get(field)
+    for field in ["contactFirstName", "contactLastName", "contactPhone"]
+)
+if review_updates and contact_fields_ready:
     api_request("PATCH", f"/v1/betaAppReviewDetails/{review_detail['id']}", {
         "data": {
             "type": "betaAppReviewDetails", "id": review_detail["id"],
