@@ -145,6 +145,33 @@ elif localization.get("attributes", {}).get("whatsNew") != whats_new:
         }
     })
 
+beta_description = "供明德书院实践教学中心教师查看机房课表、安排和调整课程，并接收课程提醒。"
+app_localizations = get("/v1/betaAppLocalizations?" + urllib.parse.urlencode({
+    "filter[app]": APP_ID, "limit": 50,
+})).get("data", [])
+app_localization = next((item for item in app_localizations if item.get("attributes", {}).get("locale") == "zh-Hans"), None)
+app_attributes = app_localization.get("attributes", {}) if app_localization else {}
+app_updates = {}
+if not app_attributes.get("description"):
+    app_updates["description"] = beta_description
+if not app_attributes.get("feedbackEmail"):
+    app_updates["feedbackEmail"] = TESTER_EMAIL
+if app_localization is None:
+    api_request("POST", "/v1/betaAppLocalizations", {
+        "data": {
+            "type": "betaAppLocalizations",
+            "attributes": {"locale": "zh-Hans", "description": beta_description, "feedbackEmail": TESTER_EMAIL},
+            "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}},
+        }
+    })
+elif app_updates:
+    api_request("PATCH", f"/v1/betaAppLocalizations/{app_localization['id']}", {
+        "data": {
+            "type": "betaAppLocalizations", "id": app_localization["id"],
+            "attributes": app_updates,
+        }
+    })
+
 current = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]["attributes"]
 if current.get("externalBuildState") == "READY_FOR_BETA_SUBMISSION":
     api_request("POST", "/v1/betaAppReviewSubmissions", {
