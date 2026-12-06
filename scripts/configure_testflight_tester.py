@@ -110,7 +110,7 @@ if group is None:
     _, created = api_request("POST", "/v1/betaGroups", {
         "data": {
             "type": "betaGroups",
-            "attributes": {"name": GROUP_NAME, "internal": True},
+            "attributes": {"name": GROUP_NAME, "isInternalGroup": True},
             "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}},
         }
     })
