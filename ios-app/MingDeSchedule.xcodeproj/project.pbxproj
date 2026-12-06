@@ -128,7 +128,7 @@
 			mainGroup = 000000000000000000000003;
 			minimizedProjectFileRepresentations = 1;
 			packageReferences = (
-				000000000000000000000013 /* XCRemoteSwiftPackageReference "TabBar" */,
+				000000000000000000000013 /* XCLocalSwiftPackageReference "Vendor/TabBar" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 000000000000000000000004 /* Products */;
@@ -140,26 +140,22 @@
 		};
 /* End PBXProject section */
 
-/* Begin XCRemoteSwiftPackageReference section */
-		000000000000000000000013 /* XCRemoteSwiftPackageReference "TabBar" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/sunimp/TabBar.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.3.0;
-			};
+/* Begin XCLocalSwiftPackageReference section */
+		000000000000000000000013 /* XCLocalSwiftPackageReference "Vendor/TabBar" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Vendor/TabBar;
 		};
-/* End XCRemoteSwiftPackageReference section */
+/* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		000000000000000000000014 /* TabBar */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 000000000000000000000013 /* XCRemoteSwiftPackageReference "TabBar" */;
+			package = 000000000000000000000013 /* XCLocalSwiftPackageReference "Vendor/TabBar" */;
 			productName = TabBar;
 		};
 		000000000000000000000015 /* TabBarLottie */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 000000000000000000000013 /* XCRemoteSwiftPackageReference "TabBar" */;
+			package = 000000000000000000000013 /* XCLocalSwiftPackageReference "Vendor/TabBar" */;
 			productName = TabBarLottie;
 		};
 /* End XCSwiftPackageProductDependency section */
@@ -303,7 +299,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "明德实验排课";
 				INFOPLIST_FILE = Configuration/Info.plist;
@@ -328,7 +324,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 16;
+				CURRENT_PROJECT_VERSION = 17;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "明德实验排课";
 				INFOPLIST_FILE = Configuration/Info.plist;

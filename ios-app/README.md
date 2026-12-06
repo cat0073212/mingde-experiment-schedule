@@ -17,10 +17,7 @@
 
 iPhoneDuo 适配需要 **Xcode 27.1 或更新版本**与 iOS 27.1 SDK；打开 `MingDeSchedule.xcodeproj`，选择共享 Scheme `MingDeSchedule`。最低运行版本仍为 iOS 16.0，旧系统不会加载 Duo 专用 API。
 
-首次构建会由 Swift Package Manager 获取：
-
-- `sunimp/TabBar` 0.3.0：浮动胶囊、液态选中、角标、纵向栏轨道及遮挡区避让。
-- `TabBarLottie` 与 `airbnb/lottie-ios`：三个标签的 Lottie 选中动画。
+导航库已随工程放在 `Vendor/TabBar`，基于 `sunimp/TabBar` 0.3.0 保留浮动胶囊、液态选中、角标、纵向栏轨道及遮挡区避让，并针对纵向导航固定图标位置。首次构建时 Swift Package Manager 只需获取 `airbnb/lottie-ios`。
 
 ```bash
 xcodebuild -project MingDeSchedule.xcodeproj \
