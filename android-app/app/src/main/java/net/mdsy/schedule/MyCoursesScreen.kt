@@ -43,7 +43,7 @@ fun MyCoursesScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
+        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 82.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // 用户信息

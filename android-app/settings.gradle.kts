@@ -20,3 +20,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "MingDeSchedule"
 include(":app")
+include(":liquidglass")

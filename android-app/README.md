@@ -4,10 +4,11 @@
 
 ## 当前版本
 
-- v1.11（versionCode 12）
-- 根据实测速度将 GitHub 官方设为首选更新线路，ghfast、gh-proxy 依次作为备用
-- 更新检查增加防缓存参数，避免代理旧缓存导致误判已是最新
-- 启动更新弹窗提供备用下载线路，下载缓慢或中断时可手动切换
+- v1.15（versionCode 16）
+- 底部导航升级为真实背景折射液态玻璃，支持按压浮起透镜、拖动跟随和松手选中
+- 深色、浅色和应用字体设置保持可用，课表及课程列表增加悬浮导航滚动留白
+- 升级 Compose 与 Android 构建环境，保留 Android 8.0（minSdk 26）支持
+- GitHub 官方为首选更新线路，ghfast、gh-proxy 依次作为大陆备用线路
 
 ## 功能
 
@@ -25,8 +26,9 @@
 
 ## 技术说明
 
-- 包名：`net.mdsy.schedule`，minSdk 26（Android 8.0+），targetSdk 34
+- 包名：`net.mdsy.schedule`，minSdk 26（Android 8.0+），compileSdk／targetSdk 36
 - 单 Activity + Compose Material3，网络层为 `HttpURLConnection` + `org.json`（零第三方网络依赖）
+- 本地 `liquidglass` 模块提供真实背景折射；Android 13 及以上使用完整渲染，Android 12 使用模糊回退，较旧版本使用基础回退；开源许可见模块内 `LICENSE` 与 `NOTICE`
 - Android 13 及以上首次使用需允许通知权限；建议在手机系统设置中允许后台运行和自启动。提醒采用兼容省电策略的系统调度，极端省电模式下可能延迟
 - 后端为 HTTP 明文接口，Manifest 已声明 `usesCleartextTraffic="true"`
 - 修改服务器地址：`app/src/main/java/net/mdsy/schedule/Api.kt` 中 `BASE_URL`
@@ -54,7 +56,7 @@ app/src/main/java/net/mdsy/schedule/
 
 ## 构建
 
-需要 JDK 17 与 Android SDK（platform android-34、build-tools 35.0.0）：
+需要 JDK 17 与 Android SDK（platform android-36、build-tools 36.0.0）：
 
 ```bash
 # Windows

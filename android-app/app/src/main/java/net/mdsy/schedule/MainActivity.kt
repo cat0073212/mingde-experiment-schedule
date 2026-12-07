@@ -29,6 +29,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.slaviboy.liquidglass.backdrop.liquidGlassBackdrop
+import com.slaviboy.liquidglass.backdrop.rememberLiquidGlassBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -298,107 +300,94 @@ fun MainScreen(
         return
     }
 
-    Scaffold(
-        containerColor = Bg,
-        snackbarHost = { SnackbarHost(snackbar) },
-        topBar = {
-            Surface(color = SurfaceColor, shadowElevation = 1.dp) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
-                ) {
-                    Surface(shape = RoundedCornerShape(10.dp)) {
-                        androidx.compose.foundation.Image(
-                            painter = androidx.compose.ui.res.painterResource(R.mipmap.ic_launcher),
-                            contentDescription = "实践教学中心图标",
-                            modifier = Modifier.size(34.dp),
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (tab == 0) settings.siteTitle else if (user.isAdmin) "全部课程" else "我的课程",
-                            fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                            color = TextMain, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            if (tab == 0) settings.subtitle else "${user.name} · ${user.employeeId}",
-                            fontSize = 11.sp, color = TextFaint,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (tab == 0) {
-                        OutlinedButton(onClick = { refresh() }, contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(34.dp)) {
-                            Icon(Icons.Default.Refresh, contentDescription = "刷新课表", tint = TextSub, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("刷新", fontSize = 12.sp, color = TextSub)
+    val glassBackdrop = rememberLiquidGlassBackdrop(Bg)
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = Bg,
+            snackbarHost = {
+                SnackbarHost(snackbar, modifier = Modifier.padding(bottom = 88.dp))
+            },
+            topBar = {
+                Surface(color = SurfaceColor, shadowElevation = 1.dp) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Surface(shape = RoundedCornerShape(10.dp)) {
+                            androidx.compose.foundation.Image(
+                                painter = androidx.compose.ui.res.painterResource(R.mipmap.ic_launcher),
+                                contentDescription = "实践教学中心图标",
+                                modifier = Modifier.size(34.dp),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            )
                         }
-                    } else {
-                        IconButton(onClick = { settingsOpen = true }, modifier = Modifier.size(36.dp)) {
-                            Icon(Icons.Default.Settings, contentDescription = "设置", tint = TextMain, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (tab == 0) settings.siteTitle else if (user.isAdmin) "全部课程" else "我的课程",
+                                fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                color = TextMain, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                if (tab == 0) settings.subtitle else "${user.name} · ${user.employeeId}",
+                                fontSize = 11.sp, color = TextFaint,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
                         }
-                    }
-                }
-            }
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = SurfaceColor,
-                tonalElevation = 2.dp,
-                modifier = Modifier.height(62.dp),
-            ) {
-                NavigationBarItem(
-                    selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                    label = { Text("课表", fontSize = 10.sp, lineHeight = 11.sp) },
-                    colors = navColors(),
-                )
-                NavigationBarItem(
-                    selected = false, onClick = { openCreate(null) },
-                    icon = {
-                        Surface(color = if (canSchedule) Primary else TextFaint, shape = RoundedCornerShape(12.dp)) {
-                            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Add, contentDescription = "排课", tint = Color.White, modifier = Modifier.size(21.dp))
+                        if (tab == 0) {
+                            OutlinedButton(onClick = { refresh() }, contentPadding = PaddingValues(horizontal = 10.dp), modifier = Modifier.height(34.dp)) {
+                                Icon(Icons.Default.Refresh, contentDescription = "刷新课表", tint = TextSub, modifier = Modifier.size(14.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("刷新", fontSize = 12.sp, color = TextSub)
+                            }
+                        } else {
+                            IconButton(onClick = { settingsOpen = true }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Default.Settings, contentDescription = "设置", tint = TextMain, modifier = Modifier.size(22.dp))
                             }
                         }
-                    },
-                    label = { Text("排课", fontSize = 10.sp, lineHeight = 11.sp) },
-                    colors = navColors(),
-                )
-                NavigationBarItem(
-                    selected = tab == 1, onClick = { tab = 1 },
-                    icon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                    label = { Text("我的课程", fontSize = 10.sp, lineHeight = 11.sp) },
-                    colors = navColors(),
-                )
-            }
-        },
-    ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            loadError?.let { msg ->
-                Surface(color = Color(0xFFFEF2F2), modifier = Modifier.fillMaxWidth().padding(12.dp), shape = RoundedCornerShape(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
-                        Text(msg, fontSize = 13.sp, color = ExamRed, modifier = Modifier.weight(1f))
-                        TextButton(onClick = { refresh() }) { Text("重试", color = ExamRed) }
                     }
                 }
-            }
-            when (tab) {
-                0 -> ScheduleScreen(
-                    courses = courses, settings = settings, teacherName = user.name, loading = loading,
-                    canSchedule = canSchedule, isAdmin = user.isAdmin, showAllTeachers = user.showAllTeacherCourses,
-                    onSelect = { selected = it },
-                    onQuickCreate = { openCreate(it) },
-                )
-                else -> MyCoursesScreen(
-                    user = user, courses = courses, loading = loading,
-                    onSelect = { selected = it },
-                    onEdit = { editing = it },
-                    onAdmin = { adminOpen = true },
-                )
+            },
+        ) { padding ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(top = padding.calculateTopPadding())
+                    .liquidGlassBackdrop(glassBackdrop)
+            ) {
+                loadError?.let { msg ->
+                    Surface(color = Color(0xFFFEF2F2), modifier = Modifier.fillMaxWidth().padding(12.dp), shape = RoundedCornerShape(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
+                            Text(msg, fontSize = 13.sp, color = ExamRed, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { refresh() }) { Text("重试", color = ExamRed) }
+                        }
+                    }
+                }
+                when (tab) {
+                    0 -> ScheduleScreen(
+                        courses = courses, settings = settings, teacherName = user.name, loading = loading,
+                        canSchedule = canSchedule, isAdmin = user.isAdmin, showAllTeachers = user.showAllTeacherCourses,
+                        onSelect = { selected = it },
+                        onQuickCreate = { openCreate(it) },
+                    )
+                    else -> MyCoursesScreen(
+                        user = user, courses = courses, loading = loading,
+                        onSelect = { selected = it },
+                        onEdit = { editing = it },
+                        onAdmin = { adminOpen = true },
+                    )
+                }
             }
         }
+        LiquidGlassBottomBar(
+            backdrop = glassBackdrop,
+            selectedTab = tab,
+            canSchedule = canSchedule,
+            onScheduleClick = { tab = 0 },
+            onCreateClick = { openCreate(null) },
+            onProfileClick = { tab = 1 },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
 
     androidx.activity.compose.BackHandler(enabled = tab == 1) { tab = 0 }

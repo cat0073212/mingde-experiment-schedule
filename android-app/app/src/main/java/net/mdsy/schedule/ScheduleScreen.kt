@@ -354,6 +354,7 @@ fun ScheduleScreen(
                     fontSize = 11.sp, color = TextFaint, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 )
+                Spacer(Modifier.height(82.dp))
             }
         } else {
             // 搜索
@@ -370,7 +371,7 @@ fun ScheduleScreen(
             )
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(start = 12.dp, top = 10.dp, end = 12.dp, bottom = 82.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (loading) {

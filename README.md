@@ -41,4 +41,4 @@ APK 可直接用于支持的应用安装流程。IPA 为未签名构建，需要
 
 ## 当前版本
 
-v1.14（Android versionCode 15，iOS Build 15）。
+Android v1.15（versionCode 16），iOS v1.14（Build 18）。Android 新增真实背景折射液态玻璃导航，支持按压浮起、拖动跟随和松手选中。
