@@ -32,7 +32,7 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .ignoresSafeArea()
                 .onChange(of: selection) { selectedTab in
-                    if selectedTab != 2 { profilePath.removeAll() }
+                    if selectedTab != 3 { profilePath.removeAll() }
                     if selectedTab != 1 {
                         UIApplication.shared.sendAction(
                             #selector(UIResponder.resignFirstResponder),

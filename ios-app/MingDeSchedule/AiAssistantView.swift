@@ -1,0 +1,523 @@
+import SwiftUI
+import AVFoundation
+
+private struct AiChatMessage: Identifiable {
+    let id: Int
+    let role: String
+    let content: String
+    var result: [String: Any]? = nil
+    var error = false
+    var saved = false
+}
+
+private struct PendingAiConfirmation: Identifiable {
+    let id = UUID()
+    let messageId: Int
+    let draft: [String: Any]
+    let update: Bool
+}
+
+private func aiEmptyState() -> [String: Any] {
+    ["weekLabels": [String](), "weekdays": [String](), "periods": [String](), "rooms": [String]()]
+}
+
+private func aiStrings(_ value: Any?) -> [String] {
+    if let strings = value as? [String] { return strings }
+    return (value as? [Any])?.compactMap { $0 as? String } ?? []
+}
+
+private func aiDisplay(_ value: Any?) -> String {
+    if let array = value as? [Any] { return array.map { "\($0)" }.joined(separator: "、") }
+    if let value, !(value is NSNull) { return "\(value)" }
+    return "未修改"
+}
+
+@MainActor
+private final class AiAssistantViewModel: ObservableObject {
+    @Published var messages = [AiChatMessage(id: 0, role: "assistant", content: "您好，我是 AI 排课助手。可以查询课程或空闲机房，也可以生成排课、调课确认单。语音会在松开后直接识别并发送，任何保存操作都需要您再次确认。")]
+    @Published var input = ""
+    @Published var voiceMode = false
+    @Published var sending = false
+    @Published var transcribing = false
+    @Published var selectedRooms = Set<String>()
+    @Published var editingCourse: [String: Any]? = nil
+    @Published var pending: PendingAiConfirmation? = nil
+    @Published var recording = false
+    @Published var recordSeconds = 0
+    @Published var alertMessage: String? = nil
+
+    private var nextId = 1
+    private var aiState = aiEmptyState()
+    private var recorder: AVAudioRecorder?
+    private var recordingURL: URL?
+    private var recordingTask: Task<Void, Never>?
+    private var requestingPermission = false
+
+    private func append(role: String, content: String, result: [String: Any]? = nil, error: Bool = false) {
+        messages.append(AiChatMessage(id: nextId, role: role, content: content, result: result, error: error))
+        nextId += 1
+    }
+
+    func clear() {
+        guard !sending && !transcribing && !recording else { return }
+        messages = [AiChatMessage(id: 0, role: "assistant", content: "对话已清空。请描述新的排课问题或需求。")]
+        aiState = aiEmptyState()
+        selectedRooms.removeAll()
+        editingCourse = nil
+        input = ""
+        nextId = 1
+    }
+
+    func send(_ raw: String) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !sending, !transcribing, !recording else { return }
+        guard text.count <= 2000 else { alertMessage = "单次消息不能超过 2000 字"; return }
+        let history = messages.filter { $0.id != 0 && !$0.error }.suffix(8).map {
+            ["role": $0.role, "content": String($0.content.prefix(1200))]
+        }
+        append(role: "user", content: text)
+        input = ""
+        sending = true
+        Task {
+            do {
+                let response = try await APIClient.shared.aiChat(message: text, history: history, state: aiState)
+                if let newState = response["state"] as? [String: Any] {
+                    aiState = newState
+                    let valid = Set(aiStrings(newState["rooms"]))
+                    selectedRooms = selectedRooms.intersection(valid)
+                }
+                append(role: "assistant", content: response["message"] as? String ?? "已完成查询", result: response)
+            } catch {
+                append(role: "assistant", content: error.localizedDescription, error: true)
+            }
+            sending = false
+        }
+    }
+
+    func toggleRoom(_ room: String) {
+        if selectedRooms.contains(room) { selectedRooms.remove(room) } else { selectedRooms.insert(room) }
+        aiState["rooms"] = selectedRooms.sorted()
+    }
+
+    func useSelectedRooms() {
+        guard !selectedRooms.isEmpty else { return }
+        send("使用机房\(selectedRooms.sorted().joined(separator: "、"))生成排课确认单")
+    }
+
+    func selectCourse(_ course: [String: Any]) {
+        editingCourse = course
+        let changes = course["pendingChanges"] as? [String: Any]
+        let weekday = changes?["weekday"] as? String ?? ""
+        let period = changes?["period"] as? String ?? ""
+        let room = changes?["room"] as? String ?? ""
+        aiState = aiEmptyState()
+        aiState["lastIntent"] = "update_course"
+        aiState["editingCourseId"] = course["id"]
+        aiState["editingCourseIds"] = course["ids"] as? [Any] ?? []
+        aiState["weekLabels"] = changes?["weekLabels"] as? [String] ?? []
+        aiState["weekdays"] = weekday.isEmpty ? [] : [weekday]
+        aiState["periods"] = period.isEmpty ? [] : [period]
+        aiState["rooms"] = room.isEmpty ? [] : [room]
+        selectedRooms.removeAll()
+    }
+
+    func cancelEdit() {
+        editingCourse = nil
+        aiState = aiEmptyState()
+    }
+
+    func requestConfirmation(messageId: Int, draft: [String: Any], update: Bool) {
+        pending = PendingAiConfirmation(messageId: messageId, draft: draft, update: update)
+    }
+
+    func confirm(_ confirmation: PendingAiConfirmation, store: AppStore) {
+        pending = nil
+        sending = true
+        Task {
+            do {
+                let text: String
+                if confirmation.update {
+                    let count = try await APIClient.shared.confirmAiUpdate(confirmation.draft)
+                    text = "已确认并保存 \(count) 条课程修改，课表已刷新。"
+                } else {
+                    let count = try await APIClient.shared.confirmAiCreate(confirmation.draft)
+                    text = "已确认并保存课程，共新增 \(count) 条课程记录，课表已刷新。"
+                }
+                if let index = messages.firstIndex(where: { $0.id == confirmation.messageId }) { messages[index].saved = true }
+                append(role: "assistant", content: text)
+                aiState = aiEmptyState()
+                selectedRooms.removeAll()
+                editingCourse = nil
+                await store.refresh()
+            } catch {
+                append(role: "assistant", content: error.localizedDescription, error: true)
+            }
+            sending = false
+        }
+    }
+
+    func startRecording() {
+        guard !recording && !sending && !transcribing else { return }
+        switch AVAudioSession.sharedInstance().recordPermission {
+        case .denied:
+            alertMessage = "未获得麦克风权限，请在系统设置中允许，或继续使用文字输入"
+        case .undetermined:
+            guard !requestingPermission else { return }
+            requestingPermission = true
+            AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+                Task { @MainActor in
+                    self?.requestingPermission = false
+                    self?.alertMessage = granted ? "麦克风已授权，请再次按住说话" : "未获得麦克风权限，可继续使用文字输入"
+                }
+            }
+        default:
+            beginRecording()
+        }
+    }
+
+    private func beginRecording() {
+        let session = AVAudioSession.sharedInstance()
+        do {
+            try session.setCategory(.record, mode: .measurement, options: [])
+            try session.setActive(true)
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("ai_voice_\(UUID().uuidString).m4a")
+            let settings: [String: Any] = [
+                AVFormatIDKey: kAudioFormatMPEG4AAC,
+                AVSampleRateKey: 16000,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
+            ]
+            let audioRecorder = try AVAudioRecorder(url: url, settings: settings)
+            guard audioRecorder.record() else { throw APIError(message: "无法开始录音") }
+            recorder = audioRecorder
+            recordingURL = url
+            recordSeconds = 0
+            recording = true
+            recordingTask?.cancel()
+            recordingTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    if Task.isCancelled { return }
+                    guard let self, self.recording else { return }
+                    self.recordSeconds += 1
+                    if self.recordSeconds >= 60 {
+                        self.stopRecording(send: true)
+                        return
+                    }
+                }
+            }
+        } catch {
+            recorder = nil
+            recordingURL = nil
+            recording = false
+            alertMessage = "无法开始录音，请检查麦克风后重试"
+        }
+    }
+
+    func stopRecording(send: Bool) {
+        guard let audioRecorder = recorder else { return }
+        let duration = audioRecorder.currentTime
+        audioRecorder.stop()
+        recorder = nil
+        recording = false
+        recordingTask?.cancel()
+        recordingTask = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        guard let url = recordingURL else { return }
+        recordingURL = nil
+        guard send, duration >= 0.35, let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              (attributes[.size] as? NSNumber)?.intValue ?? 0 > 0 else {
+            try? FileManager.default.removeItem(at: url)
+            if send { alertMessage = "录音时间太短或没有录到声音，请重新按住说话" }
+            return
+        }
+        transcribing = true
+        Task {
+            defer {
+                try? FileManager.default.removeItem(at: url)
+                transcribing = false
+            }
+            do {
+                let text = try await APIClient.shared.transcribeAudio(fileURL: url)
+                transcribing = false
+                send(text)
+            } catch {
+                alertMessage = error.localizedDescription
+            }
+        }
+    }
+}
+
+struct AiAssistantView: View {
+    @EnvironmentObject private var store: AppStore
+    @StateObject private var model = AiAssistantViewModel()
+
+    private var canSchedule: Bool { store.user?.isAdmin == true || store.user?.canSchedule == 1 }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            AppHeader(title: "AI 排课助手", subtitle: "文字或语音描述需求 · 保存前需确认") {
+                Button(action: model.clear) {
+                    Image(systemName: "arrow.counterclockwise").mdFont(size: 18).foregroundStyle(Color.secondary)
+                }
+                .disabled(model.sending || model.transcribing || model.recording)
+                .accessibilityLabel("清空对话")
+            }
+            if !canSchedule {
+                Text("当前仅可查询课程和空闲机房，不能通过 AI 新增或修改课程。")
+                    .mdFont(size: 12).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10).background(Color.orange.opacity(0.08))
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    AiPromptChip(title: "查空机房", text: "查询第18周星期三上午可容纳60人的空闲机房", input: $model.input, voiceMode: $model.voiceMode)
+                    AiPromptChip(title: "排课示例", text: "帮我排课：Java程序设计，班级计科2501，45人，第16到17周，星期二第3、4节", input: $model.input, voiceMode: $model.voiceMode)
+                    AiPromptChip(title: "修改课程", text: "修改课程", input: $model.input, voiceMode: $model.voiceMode)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 7)
+            }
+            chatList
+            if let course = model.editingCourse {
+                HStack {
+                    Text("正在修改《\(course["courseName"] as? String ?? "")》，请输入要修改的内容")
+                        .mdFont(size: 12).foregroundStyle(Color.mdBlue)
+                    Spacer()
+                    Button("取消", action: model.cancelEdit).mdFont(size: 12)
+                }
+                .padding(8).background(Color.mdBlue.opacity(0.08))
+            }
+            if model.transcribing {
+                Label("正在识别语音，成功后直接发送…", systemImage: "waveform")
+                    .mdFont(size: 12).foregroundStyle(Color.mdBlue).padding(.vertical, 4)
+            }
+            inputBar
+        }
+        .background(Color.mdBackground.ignoresSafeArea())
+        .alert("提示", isPresented: Binding(get: { model.alertMessage != nil }, set: { if !$0 { model.alertMessage = nil } })) {
+            Button("知道了") { model.alertMessage = nil }
+        } message: {
+            Text(model.alertMessage ?? "")
+        }
+        .alert(item: $model.pending) { confirmation in
+            Alert(
+                title: Text(confirmation.update ? "确认保存课程修改？" : "确认保存这门课程？"),
+                message: Text(confirmationMessage(confirmation)),
+                primaryButton: .default(Text("确认保存")) { model.confirm(confirmation, store: store) },
+                secondaryButton: .cancel(Text("返回检查"))
+            )
+        }
+    }
+
+    private var chatList: some View {
+        ScrollViewReader { proxy in
+            List {
+                ForEach(model.messages) { message in
+                    AiMessageRow(message: message, model: model, canSchedule: canSchedule)
+                        .listRowInsets(EdgeInsets(top: 5, leading: 12, bottom: 5, trailing: 12))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
+                        .id(message.id)
+                }
+                if model.sending {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("正在理解需求并核对真实课表…").mdFont(size: 12).foregroundStyle(Color.secondary)
+                    }
+                    .listRowSeparator(.hidden).listRowBackground(Color.clear)
+                }
+            }
+            .listStyle(.plain)
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: model.messages.count) { _ in
+                if let id = model.messages.last?.id {
+                    withAnimation { proxy.scrollTo(id, anchor: .bottom) }
+                }
+            }
+        }
+    }
+
+    private var inputBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                if model.recording { model.stopRecording(send: false) }
+                model.voiceMode.toggle()
+                if model.voiceMode {
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                }
+            } label: {
+                Image(systemName: model.voiceMode ? "keyboard" : "mic")
+                    .mdFont(size: 21).foregroundStyle(Color.secondary).frame(width: 34, height: 42)
+            }
+            .disabled(model.sending || model.transcribing)
+            .accessibilityLabel(model.voiceMode ? "切换文字输入" : "切换语音输入")
+            if model.voiceMode {
+                Text(model.recording ? "正在录音 \(model.recordSeconds)s · 松开发送" : "按住 说话")
+                    .mdFont(size: 15, weight: .medium)
+                    .foregroundStyle(model.recording ? Color.green : Color.primary)
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .background(model.recording ? Color.green.opacity(0.12) : Color.mdSurface, in: RoundedRectangle(cornerRadius: 22))
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { _ in model.startRecording() }
+                        .onEnded { _ in model.stopRecording(send: true) })
+                    .accessibilityLabel("按住说话，松开后识别并直接发送")
+            } else {
+                TextField(model.editingCourse == nil ? "输入课程问题或排课需求" : "例如：人数改为60、机房改为517", text: $model.input, axis: .vertical)
+                    .mdFont(size: 14).lineLimit(1...4)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 22))
+                    .disabled(model.transcribing || model.recording)
+                Button { model.send(model.input) } label: {
+                    Image(systemName: "paperplane.fill").mdFont(size: 19)
+                        .foregroundStyle(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : Color.mdBlue)
+                        .frame(width: 34, height: 42)
+                }
+                .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.sending || model.transcribing || model.recording)
+                .accessibilityLabel("发送消息")
+            }
+        }
+        .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 76)
+        .background(Color.mdSurface.shadow(color: .black.opacity(0.08), radius: 3, y: -1))
+    }
+
+    private func confirmationMessage(_ confirmation: PendingAiConfirmation) -> String {
+        if confirmation.update {
+            let count = (confirmation.draft["ids"] as? [Any])?.count ?? 0
+            return "本次将正式修改 \(count) 条课表记录，保存前会再次检查课程归属、占用与禁排规则。"
+        }
+        let d = confirmation.draft
+        return "《\(d["courseName"] as? String ?? "")》\n\(d["classInfo"] as? String ?? "") · \((d["studentCount"] as? NSNumber)?.intValue ?? 0) 人\n机房 \(aiStrings(d["rooms"]).joined(separator: "、"))\n保存前会再次检查冲突与禁排规则。"
+    }
+}
+
+private struct AiPromptChip: View {
+    let title: String
+    let text: String
+    @Binding var input: String
+    @Binding var voiceMode: Bool
+
+    var body: some View {
+        Button(title) { input = text; voiceMode = false }
+            .mdFont(size: 12).foregroundStyle(Color.secondary)
+            .padding(.horizontal, 11).padding(.vertical, 7)
+            .background(Color.mdSurface, in: Capsule())
+            .overlay(Capsule().stroke(Color.secondary.opacity(0.18)))
+    }
+}
+
+private struct AiMessageRow: View {
+    let message: AiChatMessage
+    @ObservedObject var model: AiAssistantViewModel
+    let canSchedule: Bool
+
+    var body: some View {
+        VStack(alignment: message.role == "user" ? .trailing : .leading, spacing: 6) {
+            HStack {
+                if message.role == "user" { Spacer(minLength: 38) }
+                Text(message.content)
+                    .mdFont(size: 14).lineSpacing(4)
+                    .foregroundStyle(message.role == "user" ? Color.white : (message.error ? Color.mdExam : Color.primary))
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(message.role == "user" ? Color.mdBlue : (message.error ? Color.mdExam.opacity(0.08) : Color.mdSurface), in: RoundedRectangle(cornerRadius: 14))
+                if message.role != "user" { Spacer(minLength: 38) }
+            }
+            if let result = message.result {
+                if let availability = result["availability"] as? [String: Any] { availabilityCard(availability) }
+                if let courses = result["courses"] as? [[String: Any]] { coursesCard(courses) }
+                if let draft = result["draft"] as? [String: Any] { AiDraftCard(draft: draft, update: false, saved: message.saved, canSchedule: canSchedule) { model.requestConfirmation(messageId: message.id, draft: draft, update: false) } }
+                if let draft = result["updateDraft"] as? [String: Any] { AiDraftCard(draft: draft, update: true, saved: message.saved, canSchedule: canSchedule) { model.requestConfirmation(messageId: message.id, draft: draft, update: true) } }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: message.role == "user" ? .trailing : .leading)
+    }
+
+    private func availabilityCard(_ availability: [String: Any]) -> some View {
+        let rooms = availability["rooms"] as? [[String: Any]] ?? []
+        return VStack(alignment: .leading, spacing: 7) {
+            Text("机房可用性").mdFont(size: 13, weight: .semibold)
+            ForEach(rooms.indices, id: \.self) { index in
+                let room = rooms[index]
+                let number = room["room"] as? String ?? ""
+                let available = room["available"] as? Bool ?? false
+                Button { model.toggleRoom(number) } label: {
+                    Text("\(number) · \((room["seats"] as? NSNumber)?.intValue ?? 0)座 · 空闲\((room["freeSlots"] as? NSNumber)?.intValue ?? 0)/\((room["totalSlots"] as? NSNumber)?.intValue ?? 0) · \(available ? "可选择" : "不可用")")
+                        .mdFont(size: 12).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(9).background(model.selectedRooms.contains(number) ? Color.mdBlue.opacity(0.13) : Color.mdBackground, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain).disabled(!available)
+            }
+            if !model.selectedRooms.isEmpty {
+                Button("使用所选机房生成确认单") { model.useSelectedRooms() }
+                    .buttonStyle(.borderedProminent).tint(.mdBlue).frame(maxWidth: .infinity)
+            }
+        }
+        .padding(11).background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func coursesCard(_ courses: [[String: Any]]) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("选择要修改的课程（同课程同班级将整组修改）").mdFont(size: 13, weight: .semibold)
+            ForEach(courses.indices, id: \.self) { index in
+                let course = courses[index]
+                Button { model.selectCourse(course) } label: {
+                    Text("《\(course["courseName"] as? String ?? "")》 \(course["teacherName"] as? String ?? "") · \(course["classInfo"] as? String ?? "")\n机房 \(aiStrings(course["rooms"]).joined(separator: "、")) · \((course["recordCount"] as? NSNumber)?.intValue ?? 0)条记录")
+                        .mdFont(size: 12).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(9).background(Color.mdBackground, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(11).background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+private struct AiDraftCard: View {
+    let draft: [String: Any]
+    let update: Bool
+    let saved: Bool
+    let canSchedule: Bool
+    let confirm: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Image(systemName: saved ? "checkmark.circle.fill" : "sparkles").foregroundStyle(Color.mdBlue)
+                Text(update ? "课程修改确认单" : "排课确认单").mdFont(size: 14, weight: .bold)
+                Spacer()
+                Text(saved ? "已保存" : "待确认").mdFont(size: 11).foregroundStyle(Color.mdBlue)
+            }
+            if update {
+                let original = draft["original"] as? [String: Any] ?? [:]
+                Text("原课程：《\(original["courseName"] as? String ?? "")》 · \(original["classInfo"] as? String ?? "")")
+                    .mdFont(size: 12).foregroundStyle(Color.secondary)
+                let changes = draft["changes"] as? [String: Any] ?? [:]
+                ForEach(changeFields, id: \.0) { key, label in
+                    if let value = changes[key] {
+                        Text("\(label)：\(aiDisplay(value))").mdFont(size: 13)
+                    }
+                }
+            } else {
+                Text("《\(draft["courseName"] as? String ?? "")》 · \(draft["teacherName"] as? String ?? "")")
+                    .mdFont(size: 14, weight: .semibold)
+                Text("\(draft["classInfo"] as? String ?? "") · \((draft["studentCount"] as? NSNumber)?.intValue ?? 0)人")
+                    .mdFont(size: 12).foregroundStyle(Color.secondary)
+                Text("机房 \(aiStrings(draft["rooms"]).joined(separator: "、"))").mdFont(size: 13)
+                Text("\(aiStrings(draft["weekdays"]).joined(separator: "、")) · \(aiStrings(draft["periods"]).joined(separator: "、"))").mdFont(size: 13)
+                Text(aiStrings(draft["weekLabels"]).joined(separator: "、")).mdFont(size: 12).foregroundStyle(Color.secondary)
+            }
+            if canSchedule {
+                Button(action: confirm) {
+                    Text(saved ? "课程已保存" : (update ? "核对无误，确认修改" : "核对无误，确认排课")).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(.mdBlue).disabled(saved)
+            } else {
+                Text("当前账号无排课权限，仅可查看此预览。").mdFont(size: 12).foregroundStyle(Color.mdExam)
+            }
+        }
+        .padding(12).background(Color.mdBlue.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var changeFields: [(String, String)] {
+        [("courseName", "课程"), ("teacherName", "教师"), ("classInfo", "班级"), ("studentCount", "人数"), ("room", "机房"), ("weekday", "星期"), ("period", "节次"), ("weekLabels", "周次")]
+    }
+}

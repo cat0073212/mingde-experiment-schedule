@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
@@ -41,8 +42,7 @@ import com.slaviboy.liquidglass.tabbar.TabBarMinimizeBehavior
 import com.slaviboy.liquidglass.tabbar.rememberLiquidGlassTabBarState
 
 /**
- * 真实背景折射导航：完整使用本地 liquidglass 模块的 AGSL／Blur／Basic 分级渲染。
- * 保留现有三个功能入口，并将中间“排课”作为动作按钮而非持久选中页。
+ * 真实背景折射导航：课表、排课动作、AI 助手与我的课程共用同一套液态玻璃样式。
  */
 @Composable
 fun LiquidGlassBottomBar(
@@ -51,16 +51,20 @@ fun LiquidGlassBottomBar(
     canSchedule: Boolean,
     onScheduleClick: () -> Unit,
     onCreateClick: () -> Unit,
+    onAiClick: () -> Unit,
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val dark = Bg.luminance() < 0.5f
     val primary = Primary
-    val primaryDark = PrimaryDark
     val faint = TextFaint
-    val selectedIndex = if (selectedTab == 0) 0 else 2
+    val selectedIndex = when (selectedTab) {
+        0 -> 0
+        2 -> 2
+        else -> 3
+    }
     val state = rememberLiquidGlassTabBarState(initialSelectedIndex = selectedIndex)
-    val labels = listOf("课表", "排课", "我的课程")
+    val labels = listOf("课表", "排课", "AI 助手", "我的课程")
 
     LaunchedEffect(selectedIndex) {
         if (state.selectedIndex != selectedIndex) state.select(selectedIndex, animate = true)
@@ -93,7 +97,7 @@ fun LiquidGlassBottomBar(
 
     LiquidGlassTheme(settings = settings, style = style) {
         LiquidGlassTabBar(
-            tabCount = 3,
+            tabCount = 4,
             backdrop = backdrop,
             modifier = modifier,
             state = state,
@@ -107,7 +111,8 @@ fun LiquidGlassBottomBar(
                         onCreateClick()
                         state.select(selectedIndex, animate = true)
                     }
-                    2 -> onProfileClick()
+                    2 -> onAiClick()
+                    3 -> onProfileClick()
                 }
             },
             onTabReselected = { index ->
@@ -148,7 +153,11 @@ fun LiquidGlassBottomBar(
                     }
                 } else {
                     Icon(
-                        if (index == 0) Icons.Default.DateRange else Icons.Default.Person,
+                        when (index) {
+                            0 -> Icons.Default.DateRange
+                            2 -> Icons.Default.AutoAwesome
+                            else -> Icons.Default.Person
+                        },
                         contentDescription = null,
                         tint = tint,
                         modifier = Modifier.size(dimensions.iconSize),

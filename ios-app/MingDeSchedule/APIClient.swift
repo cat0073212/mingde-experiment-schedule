@@ -9,7 +9,7 @@ struct APIError: LocalizedError {
 final class APIClient {
     static let shared = APIClient()
     var token: String?
-    private let baseURL = "http://sys1.mdsy.net:1234"
+    private let baseURL = "https://sys1.mdsy.net:1234"
 
     private init() {}
 
@@ -23,7 +23,7 @@ final class APIClient {
             components.queryItems = [URLQueryItem(name: "input", value: String(data: data, encoding: .utf8))]
         }
         guard let url = components.url else { throw APIError(message: "请求地址无效") }
-        var urlRequest = URLRequest(url: url, timeoutInterval: 25)
+        var urlRequest = URLRequest(url: url, timeoutInterval: path == "ai.chat" ? 120 : 25)
         urlRequest.httpMethod = post ? "POST" : "GET"
         urlRequest.setValue(token, forHTTPHeaderField: "x-auth-token")
         if post {
@@ -213,6 +213,51 @@ final class APIClient {
 
     func clearAllCourses() async throws {
         _ = try await request("admin.clearAllCourses", input: [:], post: true)
+    }
+
+    // MARK: - AI 排课助手
+
+    func aiChat(message: String, history: [[String: Any]], state: [String: Any]) async throws -> [String: Any] {
+        let input: [String: Any] = ["message": message, "history": history, "state": state]
+        return try await request("ai.chat", input: input, post: true) as? [String: Any] ?? [:]
+    }
+
+    func confirmAiCreate(_ draft: [String: Any]) async throws -> Int {
+        let object = try await request("course.create", input: draft, post: true) as? [String: Any]
+        return (object?["count"] as? NSNumber)?.intValue ?? 0
+    }
+
+    func confirmAiUpdate(_ draft: [String: Any]) async throws -> Int {
+        var input = draft["changes"] as? [String: Any] ?? [:]
+        input["ids"] = draft["ids"] as? [Any] ?? []
+        let object = try await request("course.updateMany", input: input, post: true) as? [String: Any]
+        return (object?["count"] as? NSNumber)?.intValue ?? 0
+    }
+
+    func transcribeAudio(fileURL: URL) async throws -> String {
+        guard let url = URL(string: baseURL + "/api/ai/transcribe") else {
+            throw APIError(message: "语音识别地址无效")
+        }
+        let boundary = "----MingDeVoice\(UUID().uuidString)"
+        var urlRequest = URLRequest(url: url, timeoutInterval: 120)
+        urlRequest.httpMethod = "POST"
+        urlRequest.setValue(token, forHTTPHeaderField: "x-auth-token")
+        urlRequest.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        var body = Data()
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voice.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n".utf8))
+        body.append(try Data(contentsOf: fileURL))
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        urlRequest.httpBody = body
+        let (data, response): (Data, URLResponse)
+        do { (data, response) = try await URLSession.shared.data(for: urlRequest) }
+        catch { throw APIError(message: "语音识别连接失败，请检查网络后重试") }
+        let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+            throw APIError(message: object?["error"] as? String ?? "语音识别服务暂时不可用")
+        }
+        let text = (object?["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw APIError(message: "语音识别未完成，请重试或直接输入文字") }
+        return text
     }
 
     private static func user(_ object: [String: Any]) -> User {

@@ -48,14 +48,17 @@ struct AdaptiveTabBar: UIViewControllerRepresentable {
             .mdAppFont()
             .environmentObject(store)
         )
+        let assistant = UIHostingController(
+            rootView: AiAssistantView().mdAppFont().environmentObject(store)
+        )
         let profile = UIHostingController(
             rootView: MyCoursesView(profilePath: $profilePath).mdAppFont().environmentObject(store)
         )
-        for host in [schedule, form, profile] as [UIViewController] {
+        for host in [schedule, form, assistant, profile] as [UIViewController] {
             host.view.backgroundColor = backgroundColor
             host.overrideUserInterfaceStyle = .unspecified
         }
-        controller.setViewControllers([schedule, form, profile], items: items(), selectedIndex: selection)
+        controller.setViewControllers([schedule, form, assistant, profile], items: items(), selectedIndex: selection)
         return controller
     }
 
@@ -98,6 +101,11 @@ struct AdaptiveTabBar: UIViewControllerRepresentable {
                 accessibilityIdentifier: "tab_create"
             ),
             TabBarItem(
+                id: "assistant", title: "AI 助手",
+                image: UIImage(systemName: "sparkles"), selectedImage: UIImage(systemName: "sparkles"),
+                accessibilityIdentifier: "tab_assistant"
+            ),
+            TabBarItem(
                 id: "profile", title: "我的课程",
                 image: UIImage(systemName: "person.crop.circle"), selectedImage: UIImage(systemName: "person.crop.circle.fill"),
                 accessibilityIdentifier: "tab_profile"
@@ -121,12 +129,12 @@ struct AdaptiveTabBar: UIViewControllerRepresentable {
         }
 
         func tabBarController(_ controller: TabBarController, didSelect viewController: UIViewController, at index: Int) {
-            if index != 2 { parent.profilePath.removeAll() }
+            if index != 3 { parent.profilePath.removeAll() }
             parent.selection = index
         }
 
         func tabBarController(_ controller: TabBarController, didReselect viewController: UIViewController, at index: Int) {
-            if index == 2 { parent.profilePath.removeAll() }
+            if index == 3 { parent.profilePath.removeAll() }
         }
     }
 }

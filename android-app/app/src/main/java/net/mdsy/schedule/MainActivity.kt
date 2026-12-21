@@ -324,12 +324,20 @@ fun MainScreen(
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                if (tab == 0) settings.siteTitle else if (user.isAdmin) "全部课程" else "我的课程",
+                                when (tab) {
+                                    0 -> settings.siteTitle
+                                    2 -> "AI 排课助手"
+                                    else -> if (user.isAdmin) "全部课程" else "我的课程"
+                                },
                                 fontSize = 15.sp, fontWeight = FontWeight.Bold,
                                 color = TextMain, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                if (tab == 0) settings.subtitle else "${user.name} · ${user.employeeId}",
+                                when (tab) {
+                                    0 -> settings.subtitle
+                                    2 -> "文字或语音描述需求 · 保存前需确认"
+                                    else -> "${user.name} · ${user.employeeId}"
+                                },
                                 fontSize = 11.sp, color = TextFaint,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
@@ -370,6 +378,11 @@ fun MainScreen(
                         onSelect = { selected = it },
                         onQuickCreate = { openCreate(it) },
                     )
+                    2 -> AiAssistantScreen(
+                        canSchedule = canSchedule,
+                        onCoursesChanged = { refresh() },
+                        onError = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
+                    )
                     else -> MyCoursesScreen(
                         user = user, courses = courses, loading = loading,
                         onSelect = { selected = it },
@@ -385,12 +398,13 @@ fun MainScreen(
             canSchedule = canSchedule,
             onScheduleClick = { tab = 0 },
             onCreateClick = { openCreate(null) },
+            onAiClick = { tab = 2 },
             onProfileClick = { tab = 1 },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
 
-    androidx.activity.compose.BackHandler(enabled = tab == 1) { tab = 0 }
+    androidx.activity.compose.BackHandler(enabled = tab != 0) { tab = 0 }
 
     selected?.let { c ->
         CourseDetailSheet(

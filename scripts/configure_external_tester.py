@@ -9,7 +9,7 @@ import urllib.request
 
 API = "https://api.appstoreconnect.apple.com"
 APP_ID = os.environ.get("ASC_APP_ID", "6843432234")
-BUILD_VERSION = os.environ.get("BUILD_VERSION", "18")
+BUILD_VERSION = os.environ.get("BUILD_VERSION", "19")
 GROUP_NAME = os.environ.get("BETA_GROUP_NAME", "明德外部测试")
 TESTER_EMAIL = os.environ["TESTER_EMAIL"]
 
@@ -127,7 +127,7 @@ if not beta_detail.get("attributes", {}).get("autoNotifyEnabled"):
         }
     })
 
-whats_new = "请测试登录、机房课表查看、排课与调整课程、字体大小切换和课程提醒。"
+whats_new = "v1.16 新增 AI 排课助手，支持文字与按住说话、松开后识别并直接发送；新增或修改课程仍需人工确认。全部服务地址已升级为 HTTPS。请同时测试登录、课表、排调课和课程提醒。"
 localizations = get("/v1/betaBuildLocalizations?" + urllib.parse.urlencode({
     "filter[build]": build_id, "limit": 50,
 })).get("data", [])
@@ -148,7 +148,7 @@ elif localization.get("attributes", {}).get("whatsNew") != whats_new:
         }
     })
 
-beta_description = "供明德书院实践教学中心教师查看机房课表、安排和调整课程，并接收课程提醒。"
+beta_description = "供明德书院实践教学中心教师查看机房课表、安排和调整课程、使用 AI 排课助手并接收课程提醒。"
 app_localizations = get("/v1/betaAppLocalizations?" + urllib.parse.urlencode({
     "filter[app]": APP_ID, "limit": 50,
 })).get("data", [])
@@ -177,7 +177,9 @@ elif app_updates:
 
 review_detail = get(f"/v1/apps/{APP_ID}/betaAppReviewDetail")["data"]
 review_attributes = review_detail.get("attributes", {})
-review_updates = {}
+review_updates = {
+    "notes": "服务器使用 https://sys1.mdsy.net:1234。演示账号仅用于查看课程，不提供排课权限。AI 助手支持文字查询和麦克风语音转文字；语音识别后直接发送查询内容，任何新增或修改课程都必须由用户再次确认，不会在审核演示中自动写入课程。"
+}
 secret_fields = {
     "contactFirstName": "REVIEW_CONTACT_FIRST_NAME",
     "contactLastName": "REVIEW_CONTACT_LAST_NAME",
@@ -226,7 +228,7 @@ if current.get("externalBuildState") == "READY_FOR_BETA_SUBMISSION" and not miss
     current = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]["attributes"]
 
 print(json.dumps({
-    "version": "1.14", "build": BUILD_VERSION, "group": GROUP_NAME,
+    "version": "1.16", "build": BUILD_VERSION, "group": GROUP_NAME,
     "tester": "added_to_external_group",
     "internalBuildState": current.get("internalBuildState"),
     "externalBuildState": current.get("externalBuildState"),

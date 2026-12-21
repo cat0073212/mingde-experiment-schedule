@@ -1,0 +1,528 @@
+package net.mdsy.schedule
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.MediaRecorder
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+private data class AiChatMessage(
+    val id: Long,
+    val role: String,
+    val content: String,
+    val result: JSONObject? = null,
+    val error: Boolean = false,
+    val saved: Boolean = false,
+)
+
+private data class PendingAiConfirmation(
+    val messageId: Long,
+    val draft: JSONObject,
+    val update: Boolean,
+)
+
+private fun emptyAiState() = JSONObject()
+    .put("weekLabels", JSONArray())
+    .put("weekdays", JSONArray())
+    .put("periods", JSONArray())
+    .put("rooms", JSONArray())
+
+private fun JSONObject.strings(key: String): List<String> {
+    val array = optJSONArray(key) ?: return emptyList()
+    return List(array.length()) { array.optString(it) }.filter { it.isNotBlank() }
+}
+
+private fun displayValue(value: Any?): String = when (value) {
+    is JSONArray -> List(value.length()) { value.opt(it).toString() }.joinToString("、")
+    null, JSONObject.NULL -> "未修改"
+    else -> value.toString()
+}
+
+@Composable
+fun AiAssistantScreen(
+    canSchedule: Boolean,
+    onCoursesChanged: () -> Unit,
+    onError: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    var nextId by remember { mutableLongStateOf(1L) }
+    var messages by remember {
+        mutableStateOf(listOf(AiChatMessage(0, "assistant", "您好，我是 AI 排课助手。可以查询课程或空闲机房，也可以生成排课、调课确认单。语音会在松开后直接识别并发送，任何保存操作都需要您再次确认。")))
+    }
+    var aiState by remember { mutableStateOf(emptyAiState()) }
+    var input by remember { mutableStateOf("") }
+    var voiceMode by remember { mutableStateOf(false) }
+    var sending by remember { mutableStateOf(false) }
+    var transcribing by remember { mutableStateOf(false) }
+    var selectedRooms by remember { mutableStateOf(listOf<String>()) }
+    var editingCourse by remember { mutableStateOf<JSONObject?>(null) }
+    var pending by remember { mutableStateOf<PendingAiConfirmation?>(null) }
+    var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
+    var recordingFile by remember { mutableStateOf<File?>(null) }
+    var recording by remember { mutableStateOf(false) }
+    var recordSeconds by remember { mutableIntStateOf(0) }
+    var recordTicker by remember { mutableStateOf<Job?>(null) }
+
+    fun addMessage(message: AiChatMessage): Long {
+        val id = nextId++
+        messages = messages + message.copy(id = id)
+        return id
+    }
+
+    fun sendMessage(raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty() || sending || transcribing || recording) return
+        if (text.length > 2000) {
+            onError("单次消息不能超过 2000 字")
+            return
+        }
+        val history = JSONArray()
+        messages.filter { it.id != 0L && !it.error }.takeLast(8).forEach {
+            history.put(JSONObject().put("role", it.role).put("content", it.content.take(1200)))
+        }
+        addMessage(AiChatMessage(0, "user", text))
+        input = ""
+        sending = true
+        scope.launch {
+            try {
+                val response = withContext(Dispatchers.IO) { Api.aiChat(text, history, aiState) }
+                val newState = response.optJSONObject("state") ?: aiState
+                aiState = newState
+                val validRooms = newState.strings("rooms")
+                selectedRooms = selectedRooms.filter { validRooms.contains(it) }
+                addMessage(AiChatMessage(0, "assistant", response.optString("message", "已完成查询"), response))
+            } catch (e: Exception) {
+                addMessage(AiChatMessage(0, "assistant", e.message ?: "AI 服务暂时不可用，请稍后重试", error = true))
+            } finally {
+                sending = false
+            }
+        }
+    }
+
+    fun stopRecording(send: Boolean) {
+        val active = recorder ?: return
+        val file = recordingFile
+        recorder = null
+        recordingFile = null
+        recording = false
+        recordTicker?.cancel()
+        recordTicker = null
+        val stopped = runCatching { active.stop() }.isSuccess
+        active.release()
+        if (!send || !stopped || file == null || file.length() == 0L) {
+            file?.delete()
+            if (send) onError("录音时间太短或没有录到声音，请重新按住说话")
+            return
+        }
+        transcribing = true
+        scope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) { Api.transcribeAudio(file) }
+                transcribing = false
+                if (text.isBlank()) onError("没有识别到有效内容，请重试") else sendMessage(text)
+            } catch (e: Exception) {
+                onError(e.message ?: "语音识别失败，请重试或直接输入文字")
+            } finally {
+                file.delete()
+                transcribing = false
+            }
+        }
+    }
+
+    fun startRecording() {
+        if (sending || transcribing || recording) return
+        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        runCatching {
+            val file = File.createTempFile("ai_voice_", ".m4a", context.cacheDir)
+            val mediaRecorder = MediaRecorder().apply {
+                setAudioSource(MediaRecorder.AudioSource.MIC)
+                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                setAudioEncodingBitRate(64000)
+                setAudioSamplingRate(16000)
+                setOutputFile(file.absolutePath)
+                prepare()
+                start()
+            }
+            recordingFile = file
+            recorder = mediaRecorder
+            recordSeconds = 0
+            recording = true
+            recordTicker = scope.launch {
+                while (isActive && recording) {
+                    delay(1000)
+                    recordSeconds++
+                    if (recordSeconds >= 60) {
+                        stopRecording(send = true)
+                        break
+                    }
+                }
+            }
+        }.onFailure {
+            recorder?.release()
+            recorder = null
+            recordingFile?.delete()
+            recordingFile = null
+            recording = false
+            onError("无法开始录音，请检查麦克风后重试")
+        }
+    }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) onError("麦克风已授权，请再次按住说话") else onError("未获得麦克风权限，可继续使用文字输入")
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            recordTicker?.cancel()
+            runCatching { recorder?.stop() }
+            recorder?.release()
+            recordingFile?.delete()
+        }
+    }
+
+    LaunchedEffect(messages.size, sending) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    }
+
+    if (pending != null) {
+        val confirmation = pending!!
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(if (confirmation.update) "确认保存课程修改？" else "确认保存这门课程？") },
+            text = {
+                Text(
+                    if (confirmation.update) {
+                        val ids = confirmation.draft.optJSONArray("ids")?.length() ?: 0
+                        "本次将正式修改 $ids 条课表记录，保存前会再次检查课程归属、占用与禁排规则。"
+                    } else {
+                        val d = confirmation.draft
+                        "《${d.optString("courseName")}》\n${d.optString("classInfo")} · ${d.optInt("studentCount")} 人\n机房 ${d.strings("rooms").joinToString("、")}\n${d.strings("weekdays").joinToString("、")} · ${d.strings("periods").joinToString("、")}\n${d.strings("weekLabels").joinToString("、")}"
+                    }
+                )
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("返回检查") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    val current = confirmation
+                    pending = null
+                    sending = true
+                    scope.launch {
+                        try {
+                            val savedMessage = withContext(Dispatchers.IO) {
+                                if (current.update) {
+                                    val count = Api.confirmAiUpdate(current.draft)
+                                    "已确认并保存 $count 条课程修改，课表已刷新。"
+                                } else {
+                                    val count = Api.confirmAiCreate(current.draft)
+                                    "已确认并保存课程，共新增 $count 条课程记录，课表已刷新。"
+                                }
+                            }
+                            messages = messages.map { if (it.id == current.messageId) it.copy(saved = true) else it }
+                            addMessage(AiChatMessage(0, "assistant", savedMessage))
+                            aiState = emptyAiState()
+                            selectedRooms = emptyList()
+                            editingCourse = null
+                            onCoursesChanged()
+                        } catch (e: Exception) {
+                            addMessage(AiChatMessage(0, "assistant", e.message ?: "保存失败，请检查后重试", error = true))
+                        } finally {
+                            sending = false
+                        }
+                    }
+                }) { Text("确认保存") }
+            },
+        )
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(bottom = 76.dp).imePadding(),
+    ) {
+        if (!canSchedule) {
+            Surface(color = Color(0xFFFFF7ED), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Text("当前仅可查询课程和空闲机房，不能通过 AI 新增或修改课程。", color = Color(0xFF9A3412), fontSize = 12.sp, modifier = Modifier.padding(10.dp))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                "查空机房" to "查询第18周星期三上午可容纳60人的空闲机房",
+                "排课示例" to "帮我排课：Java程序设计，班级计科2501，45人，第16到17周，星期二第3、4节",
+                "修改课程" to "修改课程",
+            ).forEach { (label, text) ->
+                AssistChip(onClick = { input = text; voiceMode = false }, label = { Text(label, fontSize = 12.sp) }, enabled = !sending && !recording && !transcribing)
+            }
+            AssistChip(
+                onClick = {
+                    messages = listOf(AiChatMessage(0, "assistant", "对话已清空。请描述新的排课问题或需求。"))
+                    aiState = emptyAiState(); selectedRooms = emptyList(); editingCourse = null; input = ""
+                },
+                label = { Text("清空对话", fontSize = 12.sp) },
+                enabled = !sending && !recording && !transcribing,
+            )
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(messages, key = { it.id }) { message ->
+                AiMessageView(
+                    message = message,
+                    canSchedule = canSchedule,
+                    selectedRooms = selectedRooms,
+                    onToggleRoom = { room ->
+                        selectedRooms = if (selectedRooms.contains(room)) selectedRooms - room else selectedRooms + room
+                        aiState = aiState.put("rooms", JSONArray(selectedRooms))
+                    },
+                    onUseRooms = { if (selectedRooms.isNotEmpty()) sendMessage("使用机房${selectedRooms.joinToString("、")}生成排课确认单") },
+                    onSelectCourse = { course ->
+                        editingCourse = course
+                        val changes = course.optJSONObject("pendingChanges")
+                        aiState = emptyAiState()
+                            .put("lastIntent", "update_course")
+                            .put("editingCourseId", course.optLong("id"))
+                            .put("editingCourseIds", course.optJSONArray("ids") ?: JSONArray())
+                            .put("weekLabels", changes?.optJSONArray("weekLabels") ?: JSONArray())
+                            .put("weekdays", changes?.optString("weekday")?.takeIf { it.isNotBlank() }?.let { JSONArray().put(it) } ?: JSONArray())
+                            .put("periods", changes?.optString("period")?.takeIf { it.isNotBlank() }?.let { JSONArray().put(it) } ?: JSONArray())
+                            .put("rooms", changes?.optString("room")?.takeIf { it.isNotBlank() }?.let { JSONArray().put(it) } ?: JSONArray())
+                        selectedRooms = emptyList()
+                    },
+                    onConfirm = { update, draft ->
+                        if (canSchedule) pending = PendingAiConfirmation(message.id, draft, update)
+                    },
+                )
+            }
+            if (sending) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("正在理解需求并核对真实课表…", fontSize = 12.sp, color = TextSub)
+                    }
+                }
+            }
+        }
+        editingCourse?.let { course ->
+            Surface(color = Primary.copy(alpha = 0.08f), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
+                    Text("正在修改《${course.optString("courseName")}》，请输入要修改的内容", fontSize = 12.sp, color = Primary, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { editingCourse = null; aiState = emptyAiState() }) { Text("取消", fontSize = 12.sp) }
+                }
+            }
+        }
+        if (transcribing) {
+            Text("正在识别语音，成功后直接发送…", fontSize = 12.sp, color = Primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
+        }
+        Surface(color = SurfaceColor, shadowElevation = 3.dp) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                IconButton(
+                    onClick = { if (recording) stopRecording(send = false); voiceMode = !voiceMode },
+                    enabled = !transcribing && !sending,
+                ) {
+                    Icon(if (voiceMode) Icons.Default.Keyboard else Icons.Default.Mic, contentDescription = if (voiceMode) "切换文字输入" else "切换语音输入", tint = TextSub)
+                }
+                if (voiceMode) {
+                    Surface(
+                        color = if (recording) Color(0xFFDCFCE7) else FieldBg,
+                        shape = RoundedCornerShape(22.dp),
+                        modifier = Modifier.weight(1f).height(46.dp).pointerInput(voiceMode, sending, transcribing) {
+                            detectTapGestures(onPress = {
+                                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                } else {
+                                    startRecording()
+                                    if (recording) {
+                                        val released = tryAwaitRelease()
+                                        stopRecording(send = released)
+                                    }
+                                }
+                            })
+                        },
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                if (recording) "正在录音 ${recordSeconds}s · 松开发送" else "按住 说话",
+                                color = if (recording) Color(0xFF15803D) else TextMain,
+                                fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { if (it.length <= 2000) input = it },
+                        modifier = Modifier.weight(1f).heightIn(min = 46.dp, max = 112.dp),
+                        placeholder = { Text(if (editingCourse != null) "例如：人数改为60、机房改为517" else "输入课程问题或排课需求", fontSize = 13.sp, color = TextFaint) },
+                        maxLines = 4,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        shape = RoundedCornerShape(22.dp),
+                        enabled = !transcribing && !recording,
+                    )
+                    IconButton(onClick = { sendMessage(input) }, enabled = input.isNotBlank() && !sending && !transcribing && !recording) {
+                        Icon(Icons.Default.Send, contentDescription = "发送", tint = if (input.isBlank()) TextFaint else Primary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiMessageView(
+    message: AiChatMessage,
+    canSchedule: Boolean,
+    selectedRooms: List<String>,
+    onToggleRoom: (String) -> Unit,
+    onUseRooms: () -> Unit,
+    onSelectCourse: (JSONObject) -> Unit,
+    onConfirm: (Boolean, JSONObject) -> Unit,
+) {
+    val userMessage = message.role == "user"
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (userMessage) Alignment.End else Alignment.Start) {
+        Surface(
+            color = if (userMessage) Primary else if (message.error) Color(0xFFFEF2F2) else SurfaceColor,
+            shape = RoundedCornerShape(14.dp),
+            border = if (!userMessage) androidx.compose.foundation.BorderStroke(1.dp, if (message.error) ExamRed.copy(alpha = 0.25f) else BorderGray) else null,
+            modifier = Modifier.widthIn(max = 340.dp),
+        ) {
+            Text(message.content, color = if (userMessage) Color.White else if (message.error) ExamRed else TextMain, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
+        }
+        val result = message.result ?: return
+        result.optJSONObject("availability")?.let { availability ->
+            Card(Modifier.fillMaxWidth().padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = SurfaceColor)) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("机房可用性", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TextMain)
+                    val rooms = availability.optJSONArray("rooms") ?: JSONArray()
+                    for (index in 0 until rooms.length()) {
+                        val room = rooms.optJSONObject(index) ?: continue
+                        val number = room.optString("room")
+                        val available = room.optBoolean("available")
+                        val selected = selectedRooms.contains(number)
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onToggleRoom(number) },
+                            enabled = available,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("$number · ${room.optInt("seats")}座 · 空闲${room.optInt("freeSlots")}/${room.optInt("totalSlots")} · ${if (available) "可选择" else "不可用"}") },
+                        )
+                    }
+                    if (selectedRooms.isNotEmpty()) {
+                        Button(onClick = onUseRooms, modifier = Modifier.fillMaxWidth()) { Text("使用所选机房生成确认单") }
+                    }
+                }
+            }
+        }
+        result.optJSONArray("courses")?.let { courses ->
+            Card(Modifier.fillMaxWidth().padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = SurfaceColor)) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("选择要修改的课程（同课程同班级将整组修改）", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TextMain)
+                    for (index in 0 until courses.length()) {
+                        val course = courses.optJSONObject(index) ?: continue
+                        OutlinedButton(onClick = { onSelectCourse(course) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("《${course.optString("courseName")}》 ${course.optString("teacherName")} · ${course.optString("classInfo")}\n机房 ${course.strings("rooms").joinToString("、")} · ${course.optInt("recordCount")}条记录", fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+        result.optJSONObject("draft")?.let { draft ->
+            AiDraftCard(draft, false, message.saved, canSchedule, onConfirm)
+        }
+        result.optJSONObject("updateDraft")?.let { draft ->
+            AiDraftCard(draft, true, message.saved, canSchedule, onConfirm)
+        }
+    }
+}
+
+@Composable
+private fun AiDraftCard(
+    draft: JSONObject,
+    update: Boolean,
+    saved: Boolean,
+    canSchedule: Boolean,
+    onConfirm: (Boolean, JSONObject) -> Unit,
+) {
+    Card(Modifier.fillMaxWidth().padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = Primary.copy(alpha = 0.06f))) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (saved) Icons.Default.CheckCircle else Icons.Default.AutoAwesome, contentDescription = null, tint = Primary, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (update) "课程修改确认单" else "排课确认单", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = TextMain)
+                Spacer(Modifier.weight(1f))
+                Text(if (saved) "已保存" else "待确认", fontSize = 11.sp, color = Primary)
+            }
+            if (update) {
+                val original = draft.optJSONObject("original") ?: JSONObject()
+                Text("原课程：《${original.optString("courseName")}》 · ${original.optString("classInfo")}", fontSize = 12.sp, color = TextSub)
+                val changes = draft.optJSONObject("changes") ?: JSONObject()
+                val labels = mapOf("courseName" to "课程", "teacherName" to "教师", "classInfo" to "班级", "studentCount" to "人数", "room" to "机房", "weekday" to "星期", "period" to "节次", "weekLabels" to "周次")
+                labels.forEach { (key, label) ->
+                    if (changes.has(key)) Text("$label：${displayValue(changes.opt(key))}", fontSize = 13.sp, color = TextMain)
+                }
+            } else {
+                Text("《${draft.optString("courseName")}》 · ${draft.optString("teacherName")}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TextMain)
+                Text("${draft.optString("classInfo")} · ${draft.optInt("studentCount")}人", fontSize = 12.sp, color = TextSub)
+                Text("机房 ${draft.strings("rooms").joinToString("、")}", fontSize = 13.sp, color = TextMain)
+                Text("${draft.strings("weekdays").joinToString("、")} · ${draft.strings("periods").joinToString("、")}", fontSize = 13.sp, color = TextMain)
+                Text(draft.strings("weekLabels").joinToString("、"), fontSize = 12.sp, color = TextSub)
+            }
+            if (canSchedule) {
+                Button(onClick = { onConfirm(update, draft) }, enabled = !saved, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (saved) "课程已保存" else if (update) "核对无误，确认修改" else "核对无误，确认排课")
+                }
+            } else {
+                Text("当前账号无排课权限，仅可查看此预览。", fontSize = 12.sp, color = ExamRed)
+            }
+        }
+    }
+}

@@ -3,6 +3,7 @@ package net.mdsy.schedule
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.File
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -12,8 +13,8 @@ class ApiException(message: String, val code: String? = null) : Exception(messag
 
 /** 轻量 tRPC v11 客户端：对接现有排课系统 /api/trpc（superjson 简单包装） */
 object Api {
-    // NAS 上已部署的排课系统地址
-    const val BASE_URL = "http://sys1.mdsy.net:1234"
+    // NAS 上已部署的排课系统 HTTPS 地址
+    const val BASE_URL = "https://sys1.mdsy.net:1234"
 
     @Volatile
     var token: String? = null
@@ -26,7 +27,7 @@ object Api {
         }
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 20000
-            readTimeout = 25000
+            readTimeout = if (path == "ai.chat") 120000 else 25000
             requestMethod = if (post) "POST" else "GET"
             token?.let { setRequestProperty("x-auth-token", it) }
             if (post) {
@@ -224,6 +225,59 @@ object Api {
 
     fun clearAllCourses() {
         request("admin.clearAllCourses", JSONObject(), true)
+    }
+
+    // ---------- AI 排课助手 ----------
+
+    fun aiChat(message: String, history: JSONArray, state: JSONObject): JSONObject = obj(request(
+        "ai.chat",
+        JSONObject().put("message", message).put("history", history).put("state", state),
+        true,
+    ))
+
+    fun confirmAiCreate(draft: JSONObject): Int = obj(request("course.create", draft, true)).optInt("count", 0)
+
+    fun confirmAiUpdate(draft: JSONObject): Int {
+        val input = JSONObject(draft.optJSONObject("changes")?.toString() ?: "{}")
+            .put("ids", draft.getJSONArray("ids"))
+        return obj(request("course.updateMany", input, true)).optInt("count", 0)
+    }
+
+    /** 与网页版一致，将录音交给服务端本地模型识别；识别文本由界面直接发送。 */
+    fun transcribeAudio(file: File): String {
+        val boundary = "----MingDeVoice${System.currentTimeMillis()}"
+        val conn = (URL("$BASE_URL/api/ai/transcribe").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 120000
+            requestMethod = "POST"
+            doOutput = true
+            token?.let { setRequestProperty("x-auth-token", it) }
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+        }
+        try {
+            conn.outputStream.buffered().use { output ->
+                output.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voice.m4a\"\r\nContent-Type: audio/mp4\r\n\r\n".toByteArray())
+                file.inputStream().use { it.copyTo(output) }
+                output.write("\r\n--$boundary--\r\n".toByteArray())
+            }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream.bufferedReader(Charsets.UTF_8).use(BufferedReader::readText)
+            val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (code !in 200..299) {
+                throw ApiException(json.optString("error", "语音识别服务暂时不可用（$code）"))
+            }
+            val text = json.optString("text").trim()
+            if (text.isEmpty()) throw ApiException("语音识别未完成，请重试或直接输入文字")
+            return text
+        } catch (e: ApiException) {
+            throw e
+        } catch (e: Exception) {
+            throw ApiException("语音识别连接失败，请检查网络后重试")
+        } finally {
+            conn.disconnect()
+        }
     }
 }
 
