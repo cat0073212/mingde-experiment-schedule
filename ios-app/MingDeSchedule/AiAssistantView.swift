@@ -240,7 +240,7 @@ private final class AiAssistantViewModel: ObservableObject {
             do {
                 let text = try await APIClient.shared.transcribeAudio(fileURL: url)
                 transcribing = false
-                send(text)
+                self.send(text)
             } catch {
                 alertMessage = error.localizedDescription
             }
