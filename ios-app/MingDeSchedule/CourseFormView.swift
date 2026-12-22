@@ -57,16 +57,21 @@ struct CourseFormView: View {
     private var availableRooms: [String] { ScheduleConstants.rooms.filter { isAdmin || $0 != "406" } }
     private var editingRecords: [Course] {
         guard let editing else { return [] }
-        return mergeCoursesForDisplay(store.courses).first { merged in
-            merged.records.contains { $0.id == editing.id }
-        }?.records ?? [editing]
+        // 与课程合并显示使用相同的分组键，只筛选当前组，避免为一次编辑合并全部课程。
+        let records = store.courses.filter { course in
+            course.teacherName == editing.teacherName && course.courseName == editing.courseName &&
+                course.classInfo == editing.classInfo && course.weekday == editing.weekday && course.period == editing.period
+        }
+        return records.isEmpty ? [editing] : records
     }
     private var editingIDs: Set<Int64> { Set(editingRecords.map(\.id)) }
     private var conflictRooms: Set<String> {
         guard !weekdays.isEmpty, !periods.isEmpty, !weeks.isEmpty else { return [] }
+        // 原课程 ID 在每次冲突检测中只解析一次，避免在机房 × 课程循环内重复筛选。
+        let originalIDs = editingIDs
         return Set(availableRooms.filter { room in
             store.courses.contains { course in
-                !editingIDs.contains(course.id) && course.room == room && weekdays.contains(course.weekday) &&
+                !originalIDs.contains(course.id) && course.room == room && weekdays.contains(course.weekday) &&
                     periods.contains(course.period) && !weeks.isDisjoint(with: course.weekLabels)
             }
         })
