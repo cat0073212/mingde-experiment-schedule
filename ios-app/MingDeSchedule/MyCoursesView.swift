@@ -18,27 +18,68 @@ private enum MySheet: Identifiable {
     }
 }
 
+struct MergedCourse: Identifiable {
+    let display: Course
+    let source: Course
+    var id: Int64 { source.id }
+}
+
+private struct CourseMergeKey: Hashable {
+    let teacherName: String
+    let courseName: String
+    let classInfo: String
+    let weekday: String
+    let period: String
+}
+
+func mergeCoursesForDisplay(_ courses: [Course]) -> [MergedCourse] {
+    var order: [CourseMergeKey] = []
+    var groups: [CourseMergeKey: [Course]] = [:]
+    courses.forEach { course in
+        let key = CourseMergeKey(
+            teacherName: course.teacherName, courseName: course.courseName,
+            classInfo: course.classInfo, weekday: course.weekday, period: course.period
+        )
+        if groups[key] == nil { order.append(key) }
+        groups[key, default: []].append(course)
+    }
+    return order.compactMap { key in
+        guard let records = groups[key], let source = records.first else { return nil }
+        let rooms = records.map(\.room).filter { !$0.isEmpty }.reduce(into: [String]()) { result, room in
+            if !result.contains(room) { result.append(room) }
+        }
+        let weeks = records.flatMap(\.weekLabels).reduce(into: [String]()) { result, week in
+            if !result.contains(week) { result.append(week) }
+        }.sorted { ScheduleConstants.weekNumber($0) < ScheduleConstants.weekNumber($1) }
+        var display = source
+        display.room = rooms.joined(separator: "、")
+        display.weekLabels = weeks
+        return MergedCourse(display: display, source: source)
+    }
+}
+
 struct MyCoursesView: View {
     @EnvironmentObject private var store: AppStore
     @Binding var profilePath: [ProfileDestination]
     @State private var query = ""
     @State private var sheet: MySheet?
 
-    private var visibleCourses: [Course] {
+    private var visibleCourses: [MergedCourse] {
         guard let user = store.user else { return [] }
-        let base = store.courses.filter { user.isAdmin || $0.teacherName == user.name }
+        let base = mergeCoursesForDisplay(store.courses.filter { user.isAdmin || $0.teacherName == user.name })
         let keyword = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return base.filter { course in
-            keyword.isEmpty || course.courseName.localizedCaseInsensitiveContains(keyword)
+        return base.filter { item in
+            let course = item.display
+            return keyword.isEmpty || course.courseName.localizedCaseInsensitiveContains(keyword)
                 || course.classInfo.localizedCaseInsensitiveContains(keyword)
                 || (user.isAdmin && course.teacherName.localizedCaseInsensitiveContains(keyword))
         }.sorted { lhs, rhs in
-            let leftDay = ScheduleConstants.weekdays.firstIndex(of: lhs.weekday) ?? 99
-            let rightDay = ScheduleConstants.weekdays.firstIndex(of: rhs.weekday) ?? 99
+            let leftDay = ScheduleConstants.weekdays.firstIndex(of: lhs.display.weekday) ?? 99
+            let rightDay = ScheduleConstants.weekdays.firstIndex(of: rhs.display.weekday) ?? 99
             if leftDay != rightDay { return leftDay < rightDay }
-            let leftPeriod = ScheduleConstants.periods.firstIndex(of: lhs.period) ?? 99
-            let rightPeriod = ScheduleConstants.periods.firstIndex(of: rhs.period) ?? 99
-            return leftPeriod == rightPeriod ? lhs.courseName < rhs.courseName : leftPeriod < rightPeriod
+            let leftPeriod = ScheduleConstants.periods.firstIndex(of: lhs.display.period) ?? 99
+            let rightPeriod = ScheduleConstants.periods.firstIndex(of: rhs.display.period) ?? 99
+            return leftPeriod == rightPeriod ? lhs.display.courseName < rhs.display.courseName : leftPeriod < rightPeriod
         }
     }
 
@@ -127,9 +168,9 @@ struct MyCoursesView: View {
                             )
                             .listRowInsets(EdgeInsets())
                         } else {
-                            ForEach(visibleCourses) { course in
-                                Button { sheet = .detail(course) } label: {
-                                    CourseRow(course: course, showTeacher: store.user?.isAdmin == true)
+                            ForEach(visibleCourses) { item in
+                                Button { sheet = .detail(item.source) } label: {
+                                    CourseRow(course: item.display, showTeacher: store.user?.isAdmin == true)
                                 }
                                 .buttonStyle(.plain)
                             }

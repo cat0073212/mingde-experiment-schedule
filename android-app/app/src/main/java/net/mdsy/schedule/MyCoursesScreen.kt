@@ -28,17 +28,17 @@ fun MyCoursesScreen(
 ) {
     var keyword by remember { mutableStateOf("") }
     val isAdmin = user.isAdmin
-    val myCourses = courses
-        .filter { isAdmin || it.teacherName == user.name }
+    val myCourses = mergeCoursesForDisplay(courses.filter { isAdmin || it.teacherName == user.name })
         .filter {
+            val course = it.display
             val kw = keyword.trim()
-            kw.isEmpty() || it.courseName.contains(kw) || it.classInfo.contains(kw) ||
-                (isAdmin && it.teacherName.contains(kw))
+            kw.isEmpty() || course.courseName.contains(kw) || course.classInfo.contains(kw) ||
+                (isAdmin && course.teacherName.contains(kw))
         }
         .sortedWith(compareBy(
-            { Const.WEEKDAYS.indexOf(it.weekday) },
-            { Const.PERIODS.indexOf(it.period) },
-            { it.courseName },
+            { Const.WEEKDAYS.indexOf(it.display.weekday) },
+            { Const.PERIODS.indexOf(it.display.period) },
+            { it.display.courseName },
         ))
 
     LazyColumn(
@@ -120,10 +120,10 @@ fun MyCoursesScreen(
         } else if (myCourses.isEmpty()) {
             item { EmptyHint(if (keyword.isNotBlank()) "没有匹配的课程" else "暂无课程，去「排课」添加吧") }
         } else {
-            items(myCourses, key = { it.id }) { c ->
+            items(myCourses, key = { it.source.id }) { item ->
                 CourseCard(
-                    course = c, showTeacher = isAdmin,
-                    onClick = { onSelect(c) }, onEdit = { onEdit(c) },
+                    course = item.display, showTeacher = isAdmin,
+                    onClick = { onSelect(item.source) }, onEdit = { onEdit(item.source) },
                 )
             }
         }

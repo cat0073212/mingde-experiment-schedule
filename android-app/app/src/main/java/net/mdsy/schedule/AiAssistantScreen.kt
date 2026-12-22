@@ -599,12 +599,26 @@ private fun AiMessageView(
                         val number = room.optString("room")
                         val available = room.optBoolean("available")
                         val selected = selectedRooms.contains(number)
+                        val reasons = room.strings("unavailabilityReasons")
                         FilterChip(
                             selected = selected,
                             onClick = { onToggleRoom(number) },
                             enabled = available,
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("$number · ${room.optInt("seats")}座 · 空闲${room.optInt("freeSlots")}/${room.optInt("totalSlots")} · ${if (available) "可选择" else "不可用"}") },
+                            label = {
+                                Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                    Text("$number · ${room.optInt("seats")}座 · 空闲${room.optInt("freeSlots")}/${room.optInt("totalSlots")} · ${if (available) "可选择" else "不可用"}")
+                                    reasons.forEach { reason ->
+                                        Text(
+                                            "• $reason",
+                                            color = ExamRed,
+                                            fontSize = 11.sp,
+                                            lineHeight = 17.sp,
+                                            modifier = Modifier.padding(top = 3.dp),
+                                        )
+                                    }
+                                }
+                            },
                         )
                     }
                     if (selectedRooms.isNotEmpty()) {

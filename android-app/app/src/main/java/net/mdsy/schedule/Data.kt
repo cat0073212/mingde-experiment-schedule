@@ -31,6 +31,30 @@ data class Course(
     val isExam get() = courseName.contains("考试")
 }
 
+internal data class MergedCourse(val display: Course, val source: Course)
+
+private data class CourseMergeKey(
+    val teacherName: String,
+    val courseName: String,
+    val classInfo: String,
+    val weekday: String,
+    val period: String,
+)
+
+internal fun mergeCoursesForDisplay(courses: List<Course>): List<MergedCourse> {
+    val groups = linkedMapOf<CourseMergeKey, MutableList<Course>>()
+    courses.forEach { course ->
+        val key = CourseMergeKey(course.teacherName, course.courseName, course.classInfo, course.weekday, course.period)
+        groups.getOrPut(key) { mutableListOf() }.add(course)
+    }
+    return groups.values.map { records ->
+        val source = records.first()
+        val rooms = records.map { it.room }.filter { it.isNotBlank() }.distinct()
+        val weeks = Const.sortWeeks(records.flatMap { it.weekLabels }.distinct())
+        MergedCourse(source.copy(room = rooms.joinToString("、"), weekLabels = weeks), source)
+    }
+}
+
 data class Settings(
     val siteTitle: String = "明德书院排课管理系统",
     val subtitle: String = "实践教学中心",

@@ -540,9 +540,18 @@ private struct AiMessageRow: View {
                 let number = room["room"] as? String ?? ""
                 let available = room["available"] as? Bool ?? false
                 Button { model.toggleRoom(number) } label: {
-                    Text("\(number) · \((room["seats"] as? NSNumber)?.intValue ?? 0)座 · 空闲\((room["freeSlots"] as? NSNumber)?.intValue ?? 0)/\((room["totalSlots"] as? NSNumber)?.intValue ?? 0) · \(available ? "可选择" : "不可用")")
-                        .mdFont(size: 12).frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(9).background(model.selectedRooms.contains(number) ? Color.mdBlue.opacity(0.13) : Color.mdBackground, in: RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("\(number) · \((room["seats"] as? NSNumber)?.intValue ?? 0)座 · 空闲\((room["freeSlots"] as? NSNumber)?.intValue ?? 0)/\((room["totalSlots"] as? NSNumber)?.intValue ?? 0) · \(available ? "可选择" : "不可用")")
+                            .mdFont(size: 12)
+                        ForEach(aiStrings(room["unavailabilityReasons"]), id: \.self) { reason in
+                            Text("• \(reason)")
+                                .mdFont(size: 11)
+                                .foregroundStyle(Color.mdExam)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(9).background(model.selectedRooms.contains(number) ? Color.mdBlue.opacity(0.13) : Color.mdBackground, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain).disabled(!available)
             }
