@@ -45,7 +45,8 @@ struct CourseFormView: View {
         _teacher = State(initialValue: editing?.teacherName ?? "")
         _classInfo = State(initialValue: editing?.classInfo ?? "")
         _students = State(initialValue: editing.flatMap { $0.studentCount > 0 ? String($0.studentCount) : nil } ?? "")
-        _rooms = State(initialValue: Set([editing?.room, prefill?.room].compactMap { $0 }))
+        let initialRooms = editing?.room.split(separator: "、").map(String.init) ?? [prefill?.room].compactMap { $0 }
+        _rooms = State(initialValue: Set(initialRooms))
         _weekdays = State(initialValue: Set([editing?.weekday, prefill?.weekday].compactMap { $0 }))
         _periods = State(initialValue: Set([editing?.period, prefill?.period].compactMap { $0 }))
         let initialWeeks = editing?.weekLabels ?? prefill.map { ["第\($0.week)周"] } ?? []
@@ -54,11 +55,18 @@ struct CourseFormView: View {
 
     private var isAdmin: Bool { store.user?.isAdmin == true }
     private var availableRooms: [String] { ScheduleConstants.rooms.filter { isAdmin || $0 != "406" } }
+    private var editingRecords: [Course] {
+        guard let editing else { return [] }
+        return mergeCoursesForDisplay(store.courses).first { merged in
+            merged.records.contains { $0.id == editing.id }
+        }?.records ?? [editing]
+    }
+    private var editingIDs: Set<Int64> { Set(editingRecords.map(\.id)) }
     private var conflictRooms: Set<String> {
         guard !weekdays.isEmpty, !periods.isEmpty, !weeks.isEmpty else { return [] }
         return Set(availableRooms.filter { room in
             store.courses.contains { course in
-                course.id != editing?.id && course.room == room && weekdays.contains(course.weekday) &&
+                !editingIDs.contains(course.id) && course.room == room && weekdays.contains(course.weekday) &&
                     periods.contains(course.period) && !weeks.isDisjoint(with: course.weekLabels)
             }
         })
@@ -128,9 +136,13 @@ struct CourseFormView: View {
 
                 SectionCard {
                     HStack {
-                        Text("机房\(editing == nil ? "" : "（单选）")").mdFont(size: 17, weight: .semibold)
+                        Text("机房").mdFont(size: 17, weight: .semibold)
                         Spacer()
                         Text("已选\(rooms.count)项").mdFont(size: 12).foregroundStyle(Color.secondary)
+                    }
+                    if editing != nil {
+                        Text("可多选机房；新增机房会添加，取消选择的原机房会移除")
+                            .mdFont(size: 12).foregroundStyle(Color.secondary)
                     }
                     if !conflictRooms.isEmpty {
                         Label("冲突机房已自动取消选择并置灰，请重新选择", systemImage: "exclamationmark.circle")
@@ -143,7 +155,7 @@ struct CourseFormView: View {
                                 subtitle: conflictRooms.contains(room) ? "时间冲突" : "\(ScheduleConstants.roomSeats[room] ?? 0)座",
                                 selected: rooms.contains(room),
                                 disabled: conflictRooms.contains(room)
-                            ) { toggle(&rooms, room, single: editing != nil) }
+                            ) { toggle(&rooms, room, single: false) }
                         }
                     }
                     if !isAdmin { Text("406语音实验室仅管理员可排课").mdFont(size: 12).foregroundStyle(Color.secondary) }
@@ -264,16 +276,32 @@ struct CourseFormView: View {
         submitting = true
         Task {
             do {
-                if var course = editing {
-                    course.courseName = name.trimmingCharacters(in: .whitespaces)
-                    course.classInfo = classInfo.trimmingCharacters(in: .whitespaces)
-                    course.room = rooms.sorted()[0]
-                    course.weekday = weekdays.sorted()[0]
-                    course.period = periods.sorted(by: periodOrder)[0]
-                    course.weekLabels = weeks.sorted(by: weekOrder)
-                    course.studentCount = Int(students) ?? 0
+                if let editing {
+                    let plan = planRoomEdits(originalRecords: editingRecords, selectedRooms: rooms.sorted())
                     let newTeacher = isAdmin ? teacher.trimmingCharacters(in: .whitespaces) : nil
-                    try await store.updateCourse(course, teacherName: newTeacher == course.teacherName ? nil : newTeacher)
+                    for original in plan.updates {
+                        var course = original
+                        course.courseName = name.trimmingCharacters(in: .whitespaces)
+                        course.classInfo = classInfo.trimmingCharacters(in: .whitespaces)
+                        course.weekday = weekdays.sorted()[0]
+                        course.period = periods.sorted(by: periodOrder)[0]
+                        course.weekLabels = weeks.sorted(by: weekOrder)
+                        course.studentCount = Int(students) ?? 0
+                        try await APIClient.shared.updateCourse(course, teacherName: newTeacher == editing.teacherName ? nil : newTeacher)
+                    }
+                    if !plan.additions.isEmpty {
+                        _ = try await APIClient.shared.createCourse(
+                            name: name.trimmingCharacters(in: .whitespaces),
+                            teacher: teacher.trimmingCharacters(in: .whitespaces),
+                            classInfo: classInfo.trimmingCharacters(in: .whitespaces),
+                            rooms: plan.additions, weekdays: [weekdays.sorted()[0]], periods: [periods.sorted(by: periodOrder)[0]],
+                            weeks: weeks.sorted(by: weekOrder), students: Int(students) ?? 0
+                        )
+                    }
+                    for removed in plan.deletions {
+                        try await APIClient.shared.deleteCourse(id: removed.id)
+                    }
+                    await store.refresh()
                     onSaved("课程已调整")
                 } else {
                     _ = try await store.createCourse(
@@ -287,8 +315,9 @@ struct CourseFormView: View {
                 }
             } catch {
                 let parsed = Self.parseConflicts(error.localizedDescription)
+                let multiRoomEdit = editing != nil && (editingRecords.count > 1 || rooms.count > 1)
                 conflicts = parsed.items
-                self.error = parsed.message
+                self.error = parsed.message + (multiRoomEdit ? "\n多机房修改由多次请求完成，部分请求可能已保存，请刷新后核对。" : "")
                 rooms.subtract(conflicts.map(\.room))
                 submitting = false
             }

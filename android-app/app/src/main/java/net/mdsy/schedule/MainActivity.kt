@@ -412,7 +412,9 @@ fun MainScreen(
             onDismiss = { selected = null },
             onEdit = {
                 selected = null
-                editing = c
+                editing = mergeCoursesForDisplay(courses).firstOrNull { merged ->
+                    merged.records.any { it.id == c.id }
+                }?.display ?: c
             },
             onDeleted = {
                 selected = null

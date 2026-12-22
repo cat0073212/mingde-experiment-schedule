@@ -123,7 +123,7 @@ fun MyCoursesScreen(
             items(myCourses, key = { it.source.id }) { item ->
                 CourseCard(
                     course = item.display, showTeacher = isAdmin,
-                    onClick = { onSelect(item.source) }, onEdit = { onEdit(item.source) },
+                    onClick = { onSelect(item.source) }, onEdit = { onEdit(item.display) },
                 )
             }
         }

@@ -27,6 +27,31 @@ class CourseGroupingTest {
         assertEquals("517、518", result.single().display.room)
         assertEquals(listOf("第1周", "第2周"), result.single().display.weekLabels)
         assertEquals(1, result.single().source.id)
+        assertEquals(listOf(1L, 2L, 3L), result.single().records.map { it.id })
+    }
+
+    @Test
+    fun keepsEveryOriginalRoomWhenSelectionIsUnchanged() {
+        val plan = planRoomEdits(
+            listOf(course(1, room = "517"), course(2, room = "518")),
+            listOf("517", "518"),
+        )
+
+        assertEquals(listOf(1L, 2L), plan.updates.map { it.id })
+        assertEquals(emptyList<String>(), plan.additions)
+        assertEquals(emptyList<Course>(), plan.deletions)
+    }
+
+    @Test
+    fun plansRoomAdditionAndRemovalWithoutMovingRetainedRecord() {
+        val plan = planRoomEdits(
+            listOf(course(1, room = "517"), course(2, room = "518")),
+            listOf("518", "519"),
+        )
+
+        assertEquals(listOf(2L), plan.updates.map { it.id })
+        assertEquals(listOf("519"), plan.additions)
+        assertEquals(listOf(1L), plan.deletions.map { it.id })
     }
 
     @Test

@@ -21,7 +21,26 @@ private enum MySheet: Identifiable {
 struct MergedCourse: Identifiable {
     let display: Course
     let source: Course
+    let records: [Course]
     var id: Int64 { source.id }
+}
+
+struct RoomEditPlan {
+    let updates: [Course]
+    let additions: [String]
+    let deletions: [Course]
+}
+
+func planRoomEdits(originalRecords: [Course], selectedRooms: [String]) -> RoomEditPlan {
+    let selected = selectedRooms.reduce(into: [String]()) { result, room in
+        if !result.contains(room) { result.append(room) }
+    }
+    let originalRooms = Set(originalRecords.map(\.room))
+    return RoomEditPlan(
+        updates: originalRecords.filter { selected.contains($0.room) },
+        additions: selected.filter { !originalRooms.contains($0) },
+        deletions: originalRecords.filter { !selected.contains($0.room) }
+    )
 }
 
 private struct CourseMergeKey: Hashable {
@@ -54,7 +73,7 @@ func mergeCoursesForDisplay(_ courses: [Course]) -> [MergedCourse] {
         var display = source
         display.room = rooms.joined(separator: "、")
         display.weekLabels = weeks
-        return MergedCourse(display: display, source: source)
+        return MergedCourse(display: display, source: source, records: records)
     }
 }
 
@@ -205,7 +224,12 @@ struct MyCoursesView: View {
                 NavigationStack {
                     switch item {
                     case .detail(let course):
-                        CourseDetailView(course: course, onEdit: { sheet = .edit(course) })
+                        CourseDetailView(course: course, onEdit: {
+                            let display = mergeCoursesForDisplay(store.courses).first { merged in
+                                merged.records.contains { $0.id == course.id }
+                            }?.display ?? course
+                            sheet = .edit(display)
+                        })
                     case .edit(let course):
                         CourseFormView(editing: course, onSaved: { _ in sheet = nil })
                     }

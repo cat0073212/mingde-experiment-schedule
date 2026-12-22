@@ -38,7 +38,12 @@ fun CourseFormScreen(
     var teacherName by remember { mutableStateOf(course?.teacherName ?: user.name) }
     var classInfo by remember { mutableStateOf(course?.classInfo ?: "") }
     var studentCount by remember { mutableStateOf(course?.studentCount?.takeIf { it > 0 }?.toString() ?: "") }
-    var rooms by remember { mutableStateOf(listOfNotNull(course?.room ?: prefill?.room)) }
+    var rooms by remember {
+        mutableStateOf(
+            course?.room?.split("、")?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct().orEmpty()
+                .ifEmpty { listOfNotNull(prefill?.room) }
+        )
+    }
     var weekdays by remember { mutableStateOf(listOfNotNull(course?.weekday ?: prefill?.weekday)) }
     var periods by remember { mutableStateOf(listOfNotNull(course?.period ?: prefill?.period)) }
     var weeks by remember { mutableStateOf(course?.weekLabels ?: listOfNotNull(prefill?.weekLabel)) }
@@ -49,14 +54,22 @@ fun CourseFormScreen(
     var submitting by remember { mutableStateOf(false) }
 
     val availableRooms = Const.ALL_ROOMS.filter { isAdmin || it != "406" }
+    val editingRecords = remember(course, courses) {
+        course?.let { current ->
+            mergeCoursesForDisplay(courses).firstOrNull { merged ->
+                merged.records.any { it.id == current.id }
+            }?.records ?: listOf(current)
+        } ?: emptyList()
+    }
+    val editingIds = editingRecords.map { it.id }.toSet()
 
-    // 实时冲突检测：已选时间 + 周次组合下哪些机房被占用（排除自身）
+    // 实时冲突检测：已选时间 + 周次组合下哪些机房被占用（排除整组原记录）
     val courseConflictRooms = if (weekdays.isEmpty() || periods.isEmpty() || weeks.isEmpty()) {
         emptySet()
     } else {
         availableRooms.filter { r ->
             weekdays.any { wd -> periods.any { p -> weeks.any { w ->
-                courses.any { c -> c.id != course?.id && c.room == r && c.weekday == wd && c.period == p && w in c.weekLabels }
+                courses.any { c -> c.id !in editingIds && c.room == r && c.weekday == wd && c.period == p && w in c.weekLabels }
             } } }
         }.toSet()
     }
@@ -244,9 +257,15 @@ fun CourseFormScreen(
                 isActive = { it in weeks }, onClick = { weeks = toggle(weeks, it, false) }, height = 40)
             Spacer(Modifier.height(20.dp))
 
-            // 机房
-            SectionTitle("机房" + if (isEdit) "（单选）" else "", if (rooms.isNotEmpty()) "已选${rooms.size}项" else null)
+            // 机房：编辑合并课程时同样支持多选，保存时同步增删整组记录。
+            SectionTitle("机房", if (rooms.isNotEmpty()) "已选${rooms.size}项" else null)
             errors["rooms"]?.let { Text(it, color = ExamRed, fontSize = 12.sp) }
+            if (isEdit) {
+                Text(
+                    "可多选机房；新增机房会添加，取消选择的原机房会移除",
+                    fontSize = 11.sp, color = TextFaint, modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
             if (conflictRooms.isNotEmpty()) {
                 Surface(color = Color(0xFFFFFBEB), shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                     Text(
@@ -261,7 +280,7 @@ fun CourseFormScreen(
                 isActive = { it in rooms },
                 isEnabled = { it !in conflictRooms },
                 subtitle = { r -> if (r in conflictRooms) "时间冲突" else "${Const.ROOM_SEATS[r]}座" },
-                onClick = { rooms = toggle(rooms, it, isEdit) }, height = 56,
+                onClick = { rooms = toggle(rooms, it, false) }, height = 56,
             )
             if (!isAdmin) {
                 Text("406语音实验室仅管理员可排课", fontSize = 11.sp, color = TextFaint, modifier = Modifier.padding(top = 8.dp))
@@ -279,12 +298,24 @@ fun CourseFormScreen(
                         try {
                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                 if (isEdit && course != null) {
-                                    Api.updateCourse(
-                                        id = course.id, courseName = courseName.trim(), classInfo = classInfo.trim(),
-                                        room = rooms[0], weekday = weekdays[0], period = periods[0],
-                                        weekLabels = weeks, studentCount = studentCount.toInt(),
-                                        teacherName = if (isAdmin && teacherName.trim() != course.teacherName) teacherName.trim() else null,
-                                    )
+                                    val plan = planRoomEdits(editingRecords, rooms)
+                                    plan.updates.forEach { original ->
+                                        Api.updateCourse(
+                                            id = original.id, courseName = courseName.trim(), classInfo = classInfo.trim(),
+                                            room = original.room, weekday = weekdays[0], period = periods[0],
+                                            weekLabels = weeks, studentCount = studentCount.toInt(),
+                                            teacherName = if (isAdmin && teacherName.trim() != course.teacherName) teacherName.trim() else null,
+                                        )
+                                    }
+                                    if (plan.additions.isNotEmpty()) {
+                                        Api.createCourse(
+                                            courseName = courseName.trim(), teacherName = teacherName.trim(),
+                                            classInfo = classInfo.trim(), rooms = plan.additions,
+                                            weekdays = listOf(weekdays[0]), periods = listOf(periods[0]),
+                                            weekLabels = weeks, studentCount = studentCount.toInt(),
+                                        )
+                                    }
+                                    plan.deletions.forEach { Api.deleteCourse(it.id) }
                                 } else {
                                     Api.createCourse(
                                         courseName = courseName.trim(), teacherName = teacherName.trim(),
@@ -296,11 +327,14 @@ fun CourseFormScreen(
                             onDone(if (isEdit) "课程已调整" else "排课成功")
                         } catch (e: Exception) {
                             val (list, text) = parseConflicts(e.message ?: "")
+                            val multiRoomEdit = isEdit && (editingRecords.size > 1 || rooms.size > 1)
                             if (list.isNotEmpty()) {
                                 conflicts = list
                                 rejectedConflictRooms = list.map { it.room }.toSet()
+                                if (multiRoomEdit) formError = "多机房修改由多次请求完成，部分请求可能已保存，请刷新后核对。"
                             } else {
-                                formError = text.ifBlank { "操作失败，请稍后重试" }
+                                val message = text.ifBlank { "操作失败，请稍后重试" }
+                                formError = if (multiRoomEdit) "$message\n多机房修改由多次请求完成，部分请求可能已保存，请刷新后核对。" else message
                                 // 调课接口的禁排错误为纯文本，同样取消并置灰当前冲突机房。
                                 if ("禁止排课" in text) {
                                     rejectedConflictRooms = rooms.toSet()

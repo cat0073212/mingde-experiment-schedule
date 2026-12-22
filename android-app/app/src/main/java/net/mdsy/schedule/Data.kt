@@ -31,7 +31,28 @@ data class Course(
     val isExam get() = courseName.contains("考试")
 }
 
-internal data class MergedCourse(val display: Course, val source: Course)
+internal data class MergedCourse(
+    val display: Course,
+    val source: Course,
+    val records: List<Course>,
+)
+
+internal data class RoomEditPlan(
+    val updates: List<Course>,
+    val additions: List<String>,
+    val deletions: List<Course>,
+)
+
+/** 保留仍选中的原记录，新增机房最后创建，取消的机房最后删除。 */
+internal fun planRoomEdits(originalRecords: List<Course>, selectedRooms: List<String>): RoomEditPlan {
+    val selected = selectedRooms.distinct()
+    val originalRooms = originalRecords.map { it.room }.toSet()
+    return RoomEditPlan(
+        updates = originalRecords.filter { it.room in selected },
+        additions = selected.filter { it !in originalRooms },
+        deletions = originalRecords.filter { it.room !in selected },
+    )
+}
 
 private data class CourseMergeKey(
     val teacherName: String,
@@ -51,7 +72,7 @@ internal fun mergeCoursesForDisplay(courses: List<Course>): List<MergedCourse> {
         val source = records.first()
         val rooms = records.map { it.room }.filter { it.isNotBlank() }.distinct()
         val weeks = Const.sortWeeks(records.flatMap { it.weekLabels }.distinct())
-        MergedCourse(source.copy(room = rooms.joinToString("、"), weekLabels = weeks), source)
+        MergedCourse(source.copy(room = rooms.joinToString("、"), weekLabels = weeks), source, records)
     }
 }
 

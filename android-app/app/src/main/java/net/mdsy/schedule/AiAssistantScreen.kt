@@ -352,6 +352,7 @@ fun AiAssistantScreen(
                 "查空机房" to "查询第18周星期三上午可容纳60人的空闲机房",
                 "排课示例" to "帮我排课：Java程序设计，班级计科2501，45人，第16到17周，星期二第3、4节",
                 "修改课程" to "修改课程",
+                "修改示例" to "把Java程序设计第16周星期二第3、4节的课改到第17周星期三中午",
             ).forEach { (label, text) ->
                 AssistChip(onClick = { input = text }, label = { Text(label, fontSize = 12.sp) }, enabled = !sending && !recording && !transcribing)
             }
@@ -375,8 +376,14 @@ fun AiAssistantScreen(
                     message = message,
                     canSchedule = canSchedule,
                     selectedRooms = selectedRooms,
+                    selectedCourseId = editingCourse?.optLong("id"),
                     onToggleRoom = { room ->
                         selectedRooms = if (selectedRooms.contains(room)) selectedRooms - room else selectedRooms + room
+                        aiState = aiState.put("rooms", JSONArray(selectedRooms))
+                    },
+                    onSelectRoomGroup = { group ->
+                        val alreadySelected = selectedRooms.size == group.size && group.all { it in selectedRooms }
+                        selectedRooms = if (alreadySelected) emptyList() else group
                         aiState = aiState.put("rooms", JSONArray(selectedRooms))
                     },
                     onUseRooms = { if (selectedRooms.isNotEmpty()) sendMessage("使用机房${selectedRooms.joinToString("、")}生成排课确认单") },
@@ -392,6 +399,11 @@ fun AiAssistantScreen(
                             .put("periods", changes?.optString("period")?.takeIf { it.isNotBlank() }?.let { JSONArray().put(it) } ?: JSONArray())
                             .put("rooms", changes?.optString("room")?.takeIf { it.isNotBlank() }?.let { JSONArray().put(it) } ?: JSONArray())
                         selectedRooms = emptyList()
+                        if (changes != null) {
+                            sendMessage("按上述修改要求生成课程修改确认单")
+                        } else {
+                            focusRequester.requestFocus()
+                        }
                     },
                     onConfirm = { update, draft ->
                         if (canSchedule) pending = PendingAiConfirmation(message.id, draft, update)
@@ -573,7 +585,9 @@ private fun AiMessageView(
     message: AiChatMessage,
     canSchedule: Boolean,
     selectedRooms: List<String>,
+    selectedCourseId: Long?,
     onToggleRoom: (String) -> Unit,
+    onSelectRoomGroup: (List<String>) -> Unit,
     onUseRooms: () -> Unit,
     onSelectCourse: (JSONObject) -> Unit,
     onConfirm: (Boolean, JSONObject) -> Unit,
@@ -593,13 +607,16 @@ private fun AiMessageView(
             Card(Modifier.fillMaxWidth().padding(top = 6.dp), colors = CardDefaults.cardColors(containerColor = SurfaceColor)) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("机房可用性", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TextMain)
+                    Text("每间机房可按座位数 +5 人推荐；单机房可多选，连排组合可整组选择", fontSize = 11.sp, color = TextSub, lineHeight = 16.sp)
                     val rooms = availability.optJSONArray("rooms") ?: JSONArray()
                     for (index in 0 until rooms.length()) {
                         val room = rooms.optJSONObject(index) ?: continue
                         val number = room.optString("room")
                         val available = room.optBoolean("available")
                         val selected = selectedRooms.contains(number)
-                        val reasons = room.strings("unavailabilityReasons")
+                        val reasons = room.strings("unavailabilityReasons").ifEmpty { room.strings("reasons") }
+                        val seats = room.optInt("seats")
+                        val capacity = room.optInt("capacity", seats + 5)
                         FilterChip(
                             selected = selected,
                             onClick = { onToggleRoom(number) },
@@ -607,7 +624,8 @@ private fun AiMessageView(
                             modifier = Modifier.fillMaxWidth(),
                             label = {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                                    Text("$number · ${room.optInt("seats")}座 · 空闲${room.optInt("freeSlots")}/${room.optInt("totalSlots")} · ${if (available) "可选择" else "不可用"}")
+                                    Text("$number · ${seats}座 · 最多${capacity}人")
+                                    Text("空闲${room.optInt("freeSlots")}/${room.optInt("totalSlots")} · ${if (available) "可选择" else "不可用"}", fontSize = 12.sp, color = if (available) TextSub else ExamRed)
                                     reasons.forEach { reason ->
                                         Text(
                                             "• $reason",
@@ -621,6 +639,28 @@ private fun AiMessageView(
                             },
                         )
                     }
+                    val roomGroups = availability.optJSONArray("roomGroups") ?: JSONArray()
+                    if (roomGroups.length() > 0) {
+                        Text("连排实验室组合推荐", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TextMain, modifier = Modifier.padding(top = 4.dp))
+                        Text("组合内所有机房在全部时段同时空闲，合计容量按每间座位数 +5 人计算", fontSize = 11.sp, color = TextSub, lineHeight = 16.sp)
+                        for (index in 0 until roomGroups.length()) {
+                            val group = roomGroups.optJSONObject(index) ?: continue
+                            val groupRooms = group.strings("rooms")
+                            if (groupRooms.isEmpty()) continue
+                            val selected = selectedRooms.size == groupRooms.size && groupRooms.all { it in selectedRooms }
+                            FilterChip(
+                                selected = selected,
+                                onClick = { onSelectRoomGroup(groupRooms) },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = {
+                                    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                        Text("机房 ${groupRooms.joinToString("、")} · 合计${group.optInt("seats")}座")
+                                        Text("最多${group.optInt("capacity")}人 · 共同空闲${group.optInt("freeSlots")}/${group.optInt("totalSlots")}", fontSize = 12.sp, color = TextSub)
+                                    }
+                                },
+                            )
+                        }
+                    }
                     if (selectedRooms.isNotEmpty()) {
                         Button(onClick = onUseRooms, modifier = Modifier.fillMaxWidth()) { Text("使用所选机房生成确认单") }
                     }
@@ -633,9 +673,18 @@ private fun AiMessageView(
                     Text("选择要修改的课程（同课程同班级将整组修改）", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = TextMain)
                     for (index in 0 until courses.length()) {
                         val course = courses.optJSONObject(index) ?: continue
-                        OutlinedButton(onClick = { onSelectCourse(course) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("《${course.optString("courseName")}》 ${course.optString("teacherName")} · ${course.optString("classInfo")}\n机房 ${course.strings("rooms").joinToString("、")} · ${course.optInt("recordCount")}条记录", fontSize = 12.sp)
-                        }
+                        val selected = selectedCourseId == course.optLong("id")
+                        FilterChip(
+                            selected = selected,
+                            onClick = { onSelectCourse(course) },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = {
+                                Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                                    Text("《${course.optString("courseName")}》 ${course.optString("teacherName")} · ${course.optString("classInfo")}\n机房 ${course.strings("rooms").joinToString("、")} · ${course.optInt("recordCount")}条记录", fontSize = 12.sp)
+                                    Text(if (selected) "已选择，请在下方输入修改内容" else "点击选择后修改，可只修改一个属性", fontSize = 11.sp, color = if (selected) Primary else TextSub)
+                                }
+                            },
+                        )
                     }
                 }
             }

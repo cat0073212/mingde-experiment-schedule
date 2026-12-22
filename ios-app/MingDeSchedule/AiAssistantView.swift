@@ -126,6 +126,16 @@ private final class AiAssistantViewModel: ObservableObject {
         aiState["rooms"] = selectedRooms.sorted()
     }
 
+    func toggleRoomGroup(_ rooms: [String]) {
+        let group = Set(rooms)
+        if selectedRooms == group {
+            selectedRooms.removeAll()
+        } else {
+            selectedRooms = group
+        }
+        aiState["rooms"] = selectedRooms.sorted()
+    }
+
     func useSelectedRooms() {
         guard !selectedRooms.isEmpty else { return }
         send("使用机房\(selectedRooms.sorted().joined(separator: "、"))生成排课确认单")
@@ -146,6 +156,9 @@ private final class AiAssistantViewModel: ObservableObject {
         aiState["periods"] = period.isEmpty ? [] : [period]
         aiState["rooms"] = room.isEmpty ? [] : [room]
         selectedRooms.removeAll()
+        if changes != nil {
+            send("按上述修改要求生成课程修改确认单")
+        }
     }
 
     func cancelEdit() {
@@ -324,6 +337,7 @@ struct AiAssistantView: View {
                     AiPromptChip(title: "查空机房", text: "查询第18周星期三上午可容纳60人的空闲机房", input: $model.input)
                     AiPromptChip(title: "排课示例", text: "帮我排课：Java程序设计，班级计科2501，45人，第16到17周，星期二第3、4节", input: $model.input)
                     AiPromptChip(title: "修改课程", text: "修改课程", input: $model.input)
+                    AiPromptChip(title: "修改示例", text: "把Java程序设计第16周星期二第3、4节的课改到第17周星期三中午", input: $model.input)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 7)
             }
@@ -533,17 +547,25 @@ private struct AiMessageRow: View {
 
     private func availabilityCard(_ availability: [String: Any]) -> some View {
         let rooms = availability["rooms"] as? [[String: Any]] ?? []
+        let roomGroups = availability["roomGroups"] as? [[String: Any]] ?? []
         return VStack(alignment: .leading, spacing: 7) {
             Text("机房可用性").mdFont(size: 13, weight: .semibold)
+            Text("每间机房可按座位数 +5 人推荐；单机房可多选，连排组合可整组选择")
+                .mdFont(size: 11).foregroundStyle(Color.secondary)
             ForEach(rooms.indices, id: \.self) { index in
                 let room = rooms[index]
                 let number = room["room"] as? String ?? ""
                 let available = room["available"] as? Bool ?? false
+                let seats = (room["seats"] as? NSNumber)?.intValue ?? 0
+                let capacity = (room["capacity"] as? NSNumber)?.intValue ?? (seats + 5)
+                let detailedReasons = aiStrings(room["unavailabilityReasons"])
+                let reasons = detailedReasons.isEmpty ? aiStrings(room["reasons"]) : detailedReasons
                 Button { model.toggleRoom(number) } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(number) · \((room["seats"] as? NSNumber)?.intValue ?? 0)座 · 空闲\((room["freeSlots"] as? NSNumber)?.intValue ?? 0)/\((room["totalSlots"] as? NSNumber)?.intValue ?? 0) · \(available ? "可选择" : "不可用")")
-                            .mdFont(size: 12)
-                        ForEach(aiStrings(room["unavailabilityReasons"]), id: \.self) { reason in
+                        Text("\(number) · \(seats)座 · 最多\(capacity)人").mdFont(size: 12)
+                        Text("空闲\((room["freeSlots"] as? NSNumber)?.intValue ?? 0)/\((room["totalSlots"] as? NSNumber)?.intValue ?? 0) · \(available ? "可选择" : "不可用")")
+                            .mdFont(size: 12).foregroundStyle(available ? Color.secondary : Color.mdExam)
+                        ForEach(reasons, id: \.self) { reason in
                             Text("• \(reason)")
                                 .mdFont(size: 11)
                                 .foregroundStyle(Color.mdExam)
@@ -554,6 +576,27 @@ private struct AiMessageRow: View {
                     .padding(9).background(model.selectedRooms.contains(number) ? Color.mdBlue.opacity(0.13) : Color.mdBackground, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain).disabled(!available)
+            }
+            if !roomGroups.isEmpty {
+                Text("连排实验室组合推荐").mdFont(size: 13, weight: .semibold).padding(.top, 4)
+                Text("组合内所有机房在全部时段同时空闲，合计容量按每间座位数 +5 人计算")
+                    .mdFont(size: 11).foregroundStyle(Color.secondary)
+                ForEach(roomGroups.indices, id: \.self) { index in
+                    let group = roomGroups[index]
+                    let groupRooms = aiStrings(group["rooms"])
+                    let selected = !groupRooms.isEmpty && model.selectedRooms == Set(groupRooms)
+                    Button { model.toggleRoomGroup(groupRooms) } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("机房 \(groupRooms.joined(separator: "、")) · 合计\((group["seats"] as? NSNumber)?.intValue ?? 0)座")
+                                .mdFont(size: 12)
+                            Text("最多\((group["capacity"] as? NSNumber)?.intValue ?? 0)人 · 共同空闲\((group["freeSlots"] as? NSNumber)?.intValue ?? 0)/\((group["totalSlots"] as? NSNumber)?.intValue ?? 0)")
+                                .mdFont(size: 12).foregroundStyle(Color.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(9).background(selected ? Color.mdBlue.opacity(0.13) : Color.mdBackground, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain).disabled(groupRooms.isEmpty)
+                }
             }
             if !model.selectedRooms.isEmpty {
                 Button("使用所选机房生成确认单") { model.useSelectedRooms() }
@@ -568,10 +611,16 @@ private struct AiMessageRow: View {
             Text("选择要修改的课程（同课程同班级将整组修改）").mdFont(size: 13, weight: .semibold)
             ForEach(courses.indices, id: \.self) { index in
                 let course = courses[index]
+                let selected = (model.editingCourse?["id"] as? NSNumber)?.int64Value == (course["id"] as? NSNumber)?.int64Value
                 Button { model.selectCourse(course) } label: {
-                    Text("《\(course["courseName"] as? String ?? "")》 \(course["teacherName"] as? String ?? "") · \(course["classInfo"] as? String ?? "")\n机房 \(aiStrings(course["rooms"]).joined(separator: "、")) · \((course["recordCount"] as? NSNumber)?.intValue ?? 0)条记录")
-                        .mdFont(size: 12).frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(9).background(Color.mdBackground, in: RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("《\(course["courseName"] as? String ?? "")》 \(course["teacherName"] as? String ?? "") · \(course["classInfo"] as? String ?? "")\n机房 \(aiStrings(course["rooms"]).joined(separator: "、")) · \((course["recordCount"] as? NSNumber)?.intValue ?? 0)条记录")
+                            .mdFont(size: 12)
+                        Text(selected ? "已选择，请在下方输入修改内容" : "点击选择后修改，可只修改一个属性")
+                            .mdFont(size: 11).foregroundStyle(selected ? Color.mdBlue : Color.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(9).background(selected ? Color.mdBlue.opacity(0.13) : Color.mdBackground, in: RoundedRectangle(cornerRadius: 8))
                 }
                 .buttonStyle(.plain)
             }
