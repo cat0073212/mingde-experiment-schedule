@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.media.MediaRecorder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -19,6 +20,9 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -122,7 +126,7 @@ fun AiAssistantScreen(
     val listState = rememberLazyListState()
     var nextId by remember { mutableLongStateOf(1L) }
     var messages by remember {
-        mutableStateOf(listOf(AiChatMessage(0, "assistant", "您好，我是 AI 排课助手。可以查询课程或空闲机房，也可以生成排课、调课确认单。语音会在松开后直接识别并发送，任何保存操作都需要您再次确认。")))
+        mutableStateOf(listOf(AiChatMessage(0, "assistant", "您好，我是 AI 排课助手。可以查询课程或空闲机房，也可以生成排课、调课确认单。语音可在松开后发送，也可上滑选择转文字后编辑，任何保存操作都需要您再次确认。")))
     }
     var aiState by remember { mutableStateOf(emptyAiState()) }
     var input by remember { mutableStateOf("") }
@@ -136,6 +140,10 @@ fun AiAssistantScreen(
     var recording by remember { mutableStateOf(false) }
     var recordSeconds by remember { mutableIntStateOf(0) }
     var recordTicker by remember { mutableStateOf<Job?>(null) }
+    var voiceSelectionActive by remember { mutableStateOf(false) }
+    var voiceCancelSelected by remember { mutableStateOf(false) }
+    var voiceEditSelected by remember { mutableStateOf(false) }
+    var transcribeForEdit by remember { mutableStateOf(false) }
 
     fun addMessage(message: AiChatMessage): Long {
         val id = nextId++
@@ -174,12 +182,15 @@ fun AiAssistantScreen(
         }
     }
 
-    fun stopRecording(send: Boolean) {
+    fun stopRecording(send: Boolean, edit: Boolean = false) {
         val active = recorder ?: return
         val file = recordingFile
         recorder = null
         recordingFile = null
         recording = false
+        voiceSelectionActive = false
+        voiceCancelSelected = false
+        voiceEditSelected = false
         recordTicker?.cancel()
         recordTicker = null
         val stopped = runCatching { active.stop() }.isSuccess
@@ -189,17 +200,23 @@ fun AiAssistantScreen(
             if (send) onError("录音时间太短或没有录到声音，请重新按住说话")
             return
         }
+        transcribeForEdit = edit
         transcribing = true
         scope.launch {
             try {
                 val text = withContext(Dispatchers.IO) { Api.transcribeAudio(file) }
                 transcribing = false
-                if (text.isBlank()) onError("没有识别到有效内容，请重试") else sendMessage(text)
+                when {
+                    text.isBlank() -> onError("没有识别到有效内容，请重试")
+                    edit -> input = text
+                    else -> sendMessage(text)
+                }
             } catch (e: Exception) {
                 onError(e.message ?: "语音识别失败，请重试或直接输入文字")
             } finally {
                 file.delete()
                 transcribing = false
+                transcribeForEdit = false
             }
         }
     }
@@ -224,13 +241,16 @@ fun AiAssistantScreen(
             recordingFile = file
             recorder = mediaRecorder
             recordSeconds = 0
+            voiceSelectionActive = false
+            voiceCancelSelected = false
+            voiceEditSelected = false
             recording = true
             recordTicker = scope.launch {
                 while (isActive && recording) {
                     delay(1000)
                     recordSeconds++
                     if (recordSeconds >= 60) {
-                        stopRecording(send = true)
+                        stopRecording(send = !voiceCancelSelected, edit = voiceEditSelected)
                         break
                     }
                 }
@@ -241,6 +261,9 @@ fun AiAssistantScreen(
             recordingFile?.delete()
             recordingFile = null
             recording = false
+            voiceSelectionActive = false
+            voiceCancelSelected = false
+            voiceEditSelected = false
             onError("无法开始录音，请检查麦克风后重试")
         }
     }
@@ -314,9 +337,8 @@ fun AiAssistantScreen(
         )
     }
 
-    Column(
-        Modifier.fillMaxSize().padding(bottom = 76.dp).imePadding(),
-    ) {
+    Box(Modifier.fillMaxSize().padding(bottom = 76.dp).imePadding()) {
+        Column(Modifier.fillMaxSize()) {
         if (!canSchedule) {
             Surface(color = Color(0xFFFFF7ED), modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
                 Text("当前仅可查询课程和空闲机房，不能通过 AI 新增或修改课程。", color = Color(0xFF9A3412), fontSize = 12.sp, modifier = Modifier.padding(10.dp))
@@ -395,7 +417,7 @@ fun AiAssistantScreen(
             }
         }
         if (transcribing) {
-            Text("正在识别语音，成功后直接发送…", fontSize = 12.sp, color = Primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
+            Text(if (transcribeForEdit) "正在识别语音，完成后填入输入框…" else "正在识别语音，成功后直接发送…", fontSize = 12.sp, color = Primary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp))
         }
         Surface(color = SurfaceColor, shadowElevation = 3.dp) {
             Row(
@@ -403,77 +425,145 @@ fun AiAssistantScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    OutlinedTextField(
-                        value = input,
-                        onValueChange = { if (it.length <= 2000) input = it },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp, max = 112.dp).focusRequester(focusRequester).pointerInput(sending, transcribing) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                                val released = withTimeoutOrNull(350L) {
-                                    waitForUpOrCancellation(PointerEventPass.Initial)
-                                }
-                                val longPress = currentEvent.changes.firstOrNull { it.id == down.id }
-                                if (released != null || longPress == null || !longPress.pressed) {
-                                    focusRequester.requestFocus()
-                                    return@awaitEachGesture
-                                }
-                                longPress.consume()
-                                if (!sending && !transcribing) {
-                                    if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    } else {
-                                        focusManager.clearFocus()
-                                        startRecording()
-                                    }
-                                }
-                                if (recording) {
-                                    var shouldSend = true
-                                    while (true) {
-                                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                                        val change = event.changes.firstOrNull { it.id == down.id }
-                                        if (change == null) {
-                                            shouldSend = false
-                                            break
-                                        }
-                                        if (!change.pressed) {
-                                            shouldSend = change.changedToUp()
-                                            change.consume()
-                                            break
-                                        }
-                                        change.consume()
-                                    }
-                                    if (recording) stopRecording(send = shouldSend)
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { if (it.length <= 2000) input = it },
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp, max = 112.dp).focusRequester(focusRequester).pointerInput(sending, transcribing) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            val released = withTimeoutOrNull(350L) {
+                                waitForUpOrCancellation(PointerEventPass.Initial)
+                            }
+                            val longPress = currentEvent.changes.firstOrNull { it.id == down.id }
+                            if (released != null || longPress == null || !longPress.pressed) {
+                                focusRequester.requestFocus()
+                                return@awaitEachGesture
+                            }
+                            longPress.consume()
+                            if (!sending && !transcribing) {
+                                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                } else {
+                                    focusManager.clearFocus()
+                                    startRecording()
                                 }
                             }
-                        },
-                        placeholder = { Text(if (editingCourse != null) "修改内容，按住转文字" else "输入问题，按住转文字", fontSize = 13.sp, color = TextFaint) },
-                        maxLines = 4,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                        shape = RoundedCornerShape(22.dp),
-                        enabled = !transcribing && !recording,
-                    )
-                    if (recording) {
-                        Surface(
-                            color = Color(0xFFDCFCE7),
-                            shape = RoundedCornerShape(22.dp),
-                            modifier = Modifier.matchParentSize(),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    "正在录音 ${recordSeconds}s · 松开发送",
-                                    color = Color(0xFF15803D),
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
+                            if (recording) {
+                                var shouldSend = true
+                                val selectionThreshold = 48.dp.toPx()
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                    if (change == null) {
+                                        shouldSend = false
+                                        break
+                                    }
+                                    val offset = change.position - down.position
+                                    voiceSelectionActive = offset.y < -selectionThreshold
+                                    voiceCancelSelected = voiceSelectionActive && offset.x <= 0
+                                    voiceEditSelected = voiceSelectionActive && offset.x > 0
+                                    if (!change.pressed) {
+                                        shouldSend = change.changedToUp() && !voiceCancelSelected
+                                        change.consume()
+                                        break
+                                    }
+                                    change.consume()
+                                }
+                                if (recording) stopRecording(send = shouldSend, edit = shouldSend && voiceEditSelected)
                             }
                         }
-                    }
-                }
+                    },
+                    placeholder = { Text(if (editingCourse != null) "修改内容，长按语音" else "输入问题，长按语音", fontSize = 13.sp, color = TextFaint) },
+                    maxLines = 4,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    shape = RoundedCornerShape(22.dp),
+                    enabled = !transcribing && !recording,
+                )
                 IconButton(onClick = { sendMessage(input) }, enabled = input.isNotBlank() && !sending && !transcribing && !recording) {
                     Icon(Icons.Default.Send, contentDescription = "发送", tint = if (input.isBlank()) TextFaint else Primary)
                 }
             }
+        }
+        }
+        if (recording) {
+            AiVoiceOverlay(
+                seconds = recordSeconds,
+                selectionActive = voiceSelectionActive,
+                cancelSelected = voiceCancelSelected,
+                editSelected = voiceEditSelected,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AiVoiceOverlay(seconds: Int, selectionActive: Boolean, cancelSelected: Boolean, editSelected: Boolean) {
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 94.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+            shadowElevation = 18.dp,
+        ) {
+            Column(
+                Modifier.padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Mic, contentDescription = null, tint = Primary, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text("正在录音 ${seconds}s", color = Primary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    if (selectionActive) "继续左右移动选择，松手执行" else "松开发送 · 上滑选择取消或编辑",
+                    color = TextSub,
+                    fontSize = 12.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AiVoiceOption(
+                        title = "取消",
+                        selected = selectionActive && cancelSelected,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(20.dp))
+                    }
+                    AiVoiceOption(
+                        title = "转文字后编辑",
+                        selected = selectionActive && editSelected,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiVoiceOption(
+    title: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) Primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        contentColor = if (selected) Color.White else TextMain,
+    ) {
+        Column(
+            Modifier.padding(horizontal = 8.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            icon()
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
     }
 }

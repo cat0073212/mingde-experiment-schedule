@@ -58,7 +58,7 @@ private func aiDisplay(_ value: Any?) -> String {
 
 @MainActor
 private final class AiAssistantViewModel: ObservableObject {
-    @Published var messages = [AiChatMessage(id: 0, role: "assistant", content: "您好，我是 AI 排课助手。可以查询课程或空闲机房，也可以生成排课、调课确认单。语音会在松开后直接识别并发送，任何保存操作都需要您再次确认。")]
+    @Published var messages = [AiChatMessage(id: 0, role: "assistant", content: "您好，我是 AI 排课助手。可以查询课程或空闲机房，也可以生成排课、调课确认单。语音可在松开后发送，也可上滑选择转文字后编辑，任何保存操作都需要您再次确认。")]
     @Published var input = ""
     @Published var sending = false
     @Published var transcribing = false
@@ -67,6 +67,10 @@ private final class AiAssistantViewModel: ObservableObject {
     @Published var pending: PendingAiConfirmation? = nil
     @Published var recording = false
     @Published var recordSeconds = 0
+    @Published var voiceSelectionActive = false
+    @Published var voiceCancelSelected = false
+    @Published var voiceEditSelected = false
+    @Published var transcribeForEdit = false
     @Published var alertMessage: String? = nil
 
     private var nextId = 1
@@ -215,6 +219,9 @@ private final class AiAssistantViewModel: ObservableObject {
             recorder = audioRecorder
             recordingURL = url
             recordSeconds = 0
+            voiceSelectionActive = false
+            voiceCancelSelected = false
+            voiceEditSelected = false
             recording = true
             recordingTask?.cancel()
             recordingTask = Task { [weak self] in
@@ -224,7 +231,7 @@ private final class AiAssistantViewModel: ObservableObject {
                     guard let self, self.recording else { return }
                     self.recordSeconds += 1
                     if self.recordSeconds >= 60 {
-                        self.stopRecording(send: true)
+                        self.stopRecording(send: !self.voiceCancelSelected, edit: self.voiceEditSelected)
                         return
                     }
                 }
@@ -233,16 +240,29 @@ private final class AiAssistantViewModel: ObservableObject {
             recorder = nil
             recordingURL = nil
             recording = false
+            voiceSelectionActive = false
+            voiceCancelSelected = false
+            voiceEditSelected = false
             alertMessage = "无法开始录音，请检查麦克风后重试"
         }
     }
 
-    func stopRecording(send: Bool) {
+    func updateVoiceSelection(translation: CGSize) {
+        guard recording else { return }
+        voiceSelectionActive = translation.height < -48
+        voiceCancelSelected = voiceSelectionActive && translation.width <= 0
+        voiceEditSelected = voiceSelectionActive && translation.width > 0
+    }
+
+    func stopRecording(send: Bool, edit: Bool = false) {
         guard let audioRecorder = recorder else { return }
         let duration = audioRecorder.currentTime
         audioRecorder.stop()
         recorder = nil
         recording = false
+        voiceSelectionActive = false
+        voiceCancelSelected = false
+        voiceEditSelected = false
         recordingTask?.cancel()
         recordingTask = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -254,16 +274,24 @@ private final class AiAssistantViewModel: ObservableObject {
             if send { alertMessage = "录音时间太短或没有录到声音，请重新按住说话" }
             return
         }
+        transcribeForEdit = edit
         transcribing = true
         Task {
             defer {
                 try? FileManager.default.removeItem(at: url)
                 transcribing = false
+                transcribeForEdit = false
             }
             do {
                 let text = try await APIClient.shared.transcribeAudio(fileURL: url)
                 transcribing = false
-                self.send(text)
+                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    alertMessage = "没有识别到有效内容，请重试"
+                } else if edit {
+                    input = text
+                } else {
+                    self.send(text)
+                }
             } catch {
                 alertMessage = error.localizedDescription
             }
@@ -310,12 +338,45 @@ struct AiAssistantView: View {
                 .padding(8).background(Color.mdBlue.opacity(0.08))
             }
             if model.transcribing {
-                Label("正在识别语音，成功后直接发送…", systemImage: "waveform")
+                Label(model.transcribeForEdit ? "正在识别语音，完成后填入输入框…" : "正在识别语音，成功后直接发送…", systemImage: "waveform")
                     .mdFont(size: 12).foregroundStyle(Color.mdBlue).padding(.vertical, 4)
             }
             inputBar
         }
         .background(Color.mdBackground.ignoresSafeArea())
+        .overlay {
+            if model.recording {
+                ZStack {
+                    Color.black.opacity(0.28).ignoresSafeArea()
+                    VStack(spacing: 17) {
+                        Label("正在录音 \(model.recordSeconds)s", systemImage: "mic.fill")
+                            .mdFont(size: 17, weight: .semibold)
+                            .foregroundStyle(Color.mdBlue)
+                        Text(model.voiceSelectionActive ? "继续左右移动选择，松手执行" : "松开发送 · 上滑选择取消或编辑")
+                            .mdFont(size: 12).foregroundStyle(Color.secondary)
+                        HStack(spacing: 12) {
+                            Label("取消", systemImage: "xmark")
+                                .mdFont(size: 14, weight: .medium)
+                                .foregroundStyle(model.voiceSelectionActive && model.voiceCancelSelected ? Color.white : Color.primary)
+                                .frame(maxWidth: .infinity).padding(.vertical, 16)
+                                .background(model.voiceSelectionActive && model.voiceCancelSelected ? Color.mdBlue : Color.mdBackground, in: RoundedRectangle(cornerRadius: 14))
+                            Label("转文字后编辑", systemImage: "square.and.pencil")
+                                .mdFont(size: 14, weight: .medium)
+                                .foregroundStyle(model.voiceSelectionActive && model.voiceEditSelected ? Color.white : Color.primary)
+                                .frame(maxWidth: .infinity).padding(.vertical, 16)
+                                .background(model.voiceSelectionActive && model.voiceEditSelected ? Color.mdBlue : Color.mdBackground, in: RoundedRectangle(cornerRadius: 14))
+                        }
+                    }
+                    .padding(20)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+                    .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.white.opacity(0.45)))
+                    .padding(.horizontal, 20)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 94)
+                }
+                .allowsHitTesting(false)
+            }
+        }
         .alert("提示", isPresented: Binding(get: { model.alertMessage != nil }, set: { if !$0 { model.alertMessage = nil } })) {
             Button("知道了") { model.alertMessage = nil }
         } message: {
@@ -361,37 +422,22 @@ struct AiAssistantView: View {
 
     private var inputBar: some View {
         HStack(spacing: 8) {
-            ZStack {
-                TextField(
-                    model.editingCourse == nil ? "输入问题，按住转文字" : "修改内容，按住转文字",
-                    text: $model.input,
-                    axis: .vertical
-                )
-                .mdFont(size: 14)
-                .lineLimit(1...4)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 22))
-                .disabled(model.transcribing || model.recording)
-
-                if model.recording {
-                    Text("正在录音 \(model.recordSeconds)s · 松开发送")
-                        .mdFont(size: 15, weight: .medium)
-                        .foregroundStyle(Color.green)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 22))
-                        .allowsHitTesting(false)
-                }
-            }
+            TextField(
+                model.editingCourse == nil ? "输入问题，长按语音" : "修改内容，长按语音",
+                text: $model.input,
+                axis: .vertical
+            )
+            .mdFont(size: 14)
+            .lineLimit(1...4)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 22))
+            .disabled(model.transcribing || model.recording)
             .contentShape(RoundedRectangle(cornerRadius: 22))
             .highPriorityGesture(
                 LongPressGesture(minimumDuration: 0.35)
-                    .sequenced(before: DragGesture(minimumDistance: 0))
-                    .onChanged { value in
-                        guard case .second(true, _) = value,
-                              !model.recording,
-                              !model.sending,
-                              !model.transcribing else { return }
+                    .onEnded { _ in
+                        guard !model.sending && !model.transcribing else { return }
                         UIApplication.shared.sendAction(
                             #selector(UIResponder.resignFirstResponder),
                             to: nil,
@@ -400,11 +446,19 @@ struct AiAssistantView: View {
                         )
                         model.startRecording()
                     }
-                    .onEnded { _ in
-                        if model.recording { model.stopRecording(send: true) }
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if model.recording { model.updateVoiceSelection(translation: value.translation) }
+                    }
+                    .onEnded { value in
+                        guard model.recording else { return }
+                        model.updateVoiceSelection(translation: value.translation)
+                        model.stopRecording(send: !model.voiceCancelSelected, edit: model.voiceEditSelected)
                     }
             )
-            .accessibilityLabel("输入问题，长按录音，松开后识别并直接发送")
+            .accessibilityLabel("输入问题，长按录音，直接松开发送，上滑后左滑取消或右滑转文字后编辑")
 
             Button { model.send(model.input) } label: {
                 Image(systemName: "paperplane.fill")
