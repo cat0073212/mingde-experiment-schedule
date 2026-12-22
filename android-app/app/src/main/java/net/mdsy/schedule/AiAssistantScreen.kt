@@ -54,7 +54,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-private data class AiChatMessage(
+internal data class AiChatMessage(
     val id: Long,
     val role: String,
     val content: String,
@@ -63,7 +63,7 @@ private data class AiChatMessage(
     val saved: Boolean = false,
 )
 
-private data class PendingAiConfirmation(
+internal data class PendingAiConfirmation(
     val messageId: Long,
     val draft: JSONObject,
     val update: Boolean,
@@ -117,7 +117,7 @@ private fun displayValue(value: Any?): String = when (value) {
 }
 
 /** 会话仅保存在本次 App 运行期间，页面销毁重建不会丢失，退出进程后自然清空。 */
-private class AiAssistantViewModel : ViewModel() {
+internal class AiAssistantViewModel : ViewModel() {
     val nextIdState = mutableLongStateOf(1L)
     val messagesState = mutableStateOf(listOf(AiChatMessage(0, "assistant", "您好，我是 AI 排课助手。可以查询课程或空闲机房，也可以生成排课、调课确认单。语音可在松开后发送，也可上滑选择转文字后编辑，任何保存操作都需要您再次确认。")))
     val aiStateHolder = mutableStateOf(emptyAiState())
