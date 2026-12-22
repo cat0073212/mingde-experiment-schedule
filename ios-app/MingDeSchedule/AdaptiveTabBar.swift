@@ -7,6 +7,7 @@ import TabBar
 struct AdaptiveTabBar: UIViewControllerRepresentable {
     @EnvironmentObject private var store: AppStore
     @AppStorage("font_scale") private var fontScale = 1.0
+    @StateObject private var assistantModel = AiAssistantViewModel()
     @Binding var selection: Int
     @Binding var profilePath: [ProfileDestination]
     let formVersion: Int
@@ -49,7 +50,7 @@ struct AdaptiveTabBar: UIViewControllerRepresentable {
             .environmentObject(store)
         )
         let assistant = UIHostingController(
-            rootView: AiAssistantView().mdAppFont().environmentObject(store)
+            rootView: AiAssistantView(model: assistantModel).mdAppFont().environmentObject(store)
         )
         let profile = UIHostingController(
             rootView: MyCoursesView(profilePath: $profilePath).mdAppFont().environmentObject(store)

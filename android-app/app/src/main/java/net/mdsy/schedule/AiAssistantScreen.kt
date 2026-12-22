@@ -26,6 +26,9 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -113,28 +116,42 @@ private fun displayValue(value: Any?): String = when (value) {
     else -> value.toString()
 }
 
+/** 会话仅保存在本次 App 运行期间，页面销毁重建不会丢失，退出进程后自然清空。 */
+private class AiAssistantViewModel : ViewModel() {
+    val nextIdState = mutableLongStateOf(1L)
+    val messagesState = mutableStateOf(listOf(AiChatMessage(0, "assistant", "您好，我是 AI 排课助手。可以查询课程或空闲机房，也可以生成排课、调课确认单。语音可在松开后发送，也可上滑选择转文字后编辑，任何保存操作都需要您再次确认。")))
+    val aiStateHolder = mutableStateOf(emptyAiState())
+    val inputState = mutableStateOf("")
+    val sendingState = mutableStateOf(false)
+    val transcribingState = mutableStateOf(false)
+    val selectedRoomsState = mutableStateOf(listOf<String>())
+    val editingCourseState = mutableStateOf<JSONObject?>(null)
+    val pendingState = mutableStateOf<PendingAiConfirmation?>(null)
+}
+
 @Composable
 fun AiAssistantScreen(
     canSchedule: Boolean,
     onCoursesChanged: () -> Unit,
     onError: (String) -> Unit,
 ) {
+    val model = viewModel<AiAssistantViewModel>()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
-    val scope = rememberCoroutineScope()
+    val scope = model.viewModelScope
+    val recordingScope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    var nextId by remember { mutableLongStateOf(1L) }
-    var messages by remember {
-        mutableStateOf(listOf(AiChatMessage(0, "assistant", "您好，我是 AI 排课助手。可以查询课程或空闲机房，也可以生成排课、调课确认单。语音可在松开后发送，也可上滑选择转文字后编辑，任何保存操作都需要您再次确认。")))
-    }
-    var aiState by remember { mutableStateOf(emptyAiState()) }
-    var input by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
-    var transcribing by remember { mutableStateOf(false) }
-    var selectedRooms by remember { mutableStateOf(listOf<String>()) }
-    var editingCourse by remember { mutableStateOf<JSONObject?>(null) }
-    var pending by remember { mutableStateOf<PendingAiConfirmation?>(null) }
+    var nextId by model.nextIdState
+    var messages by model.messagesState
+    var aiState by model.aiStateHolder
+    var input by model.inputState
+    var sending by model.sendingState
+    var transcribing by model.transcribingState
+    var selectedRooms by model.selectedRoomsState
+    var editingCourse by model.editingCourseState
+    var pending by model.pendingState
+    var showNewConversationDialog by remember { mutableStateOf(false) }
     var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
     var recordingFile by remember { mutableStateOf<File?>(null) }
     var recording by remember { mutableStateOf(false) }
@@ -245,7 +262,7 @@ fun AiAssistantScreen(
             voiceCancelSelected = false
             voiceEditSelected = false
             recording = true
-            recordTicker = scope.launch {
+            recordTicker = recordingScope.launch {
                 while (isActive && recording) {
                     delay(1000)
                     recordSeconds++
@@ -285,6 +302,27 @@ fun AiAssistantScreen(
 
     LaunchedEffect(messages.size, sending) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+    }
+
+    if (showNewConversationDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewConversationDialog = false },
+            title = { Text("开启新对话？") },
+            text = { Text("当前会话内容将被清空，此操作无法撤销。") },
+            dismissButton = { TextButton(onClick = { showNewConversationDialog = false }) { Text("取消") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    showNewConversationDialog = false
+                    messages = listOf(AiChatMessage(0, "assistant", "新对话已开启。请描述新的排课问题或需求。"))
+                    nextId = 1L
+                    aiState = emptyAiState()
+                    selectedRooms = emptyList()
+                    editingCourse = null
+                    pending = null
+                    input = ""
+                }) { Text("清空并开启") }
+            },
+        )
     }
 
     if (pending != null) {
@@ -348,6 +386,11 @@ fun AiAssistantScreen(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            AssistChip(
+                onClick = { showNewConversationDialog = true },
+                label = { Text("新对话", fontSize = 12.sp, color = Primary) },
+                enabled = !sending && !recording && !transcribing,
+            )
             listOf(
                 "查空机房" to "查询第18周星期三上午可容纳60人的空闲机房",
                 "排课示例" to "帮我排课：Java程序设计，班级计科2501，45人，第16到17周，星期二第3、4节",
@@ -356,14 +399,6 @@ fun AiAssistantScreen(
             ).forEach { (label, text) ->
                 AssistChip(onClick = { input = text }, label = { Text(label, fontSize = 12.sp) }, enabled = !sending && !recording && !transcribing)
             }
-            AssistChip(
-                onClick = {
-                    messages = listOf(AiChatMessage(0, "assistant", "对话已清空。请描述新的排课问题或需求。"))
-                    aiState = emptyAiState(); selectedRooms = emptyList(); editingCourse = null; input = ""
-                },
-                label = { Text("清空对话", fontSize = 12.sp) },
-                enabled = !sending && !recording && !transcribing,
-            )
         }
         LazyColumn(
             state = listState,
@@ -616,7 +651,6 @@ private fun AiMessageView(
                         val selected = selectedRooms.contains(number)
                         val reasons = room.strings("unavailabilityReasons").ifEmpty { room.strings("reasons") }
                         val seats = room.optInt("seats")
-                        val capacity = room.optInt("capacity", seats + 5)
                         FilterChip(
                             selected = selected,
                             onClick = { onToggleRoom(number) },
@@ -624,7 +658,7 @@ private fun AiMessageView(
                             modifier = Modifier.fillMaxWidth(),
                             label = {
                                 Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                                    Text("$number · ${seats}座 · 最多${capacity}人")
+                                    Text("$number · ${seats}座")
                                     Text("空闲${room.optInt("freeSlots")}/${room.optInt("totalSlots")} · ${if (available) "可选择" else "不可用"}", fontSize = 12.sp, color = if (available) TextSub else ExamRed)
                                     reasons.forEach { reason ->
                                         Text(
@@ -655,7 +689,7 @@ private fun AiMessageView(
                                 label = {
                                     Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                                         Text("机房 ${groupRooms.joinToString("、")} · 合计${group.optInt("seats")}座")
-                                        Text("最多${group.optInt("capacity")}人 · 共同空闲${group.optInt("freeSlots")}/${group.optInt("totalSlots")}", fontSize = 12.sp, color = TextSub)
+                                        Text("共同空闲${group.optInt("freeSlots")}/${group.optInt("totalSlots")}", fontSize = 12.sp, color = TextSub)
                                     }
                                 },
                             )

@@ -1,7 +1,7 @@
 import SwiftUI
 import AVFoundation
 
-private struct AiChatMessage: Identifiable {
+struct AiChatMessage: Identifiable {
     let id: Int
     let role: String
     let content: String
@@ -10,7 +10,7 @@ private struct AiChatMessage: Identifiable {
     var saved = false
 }
 
-private struct PendingAiConfirmation: Identifiable {
+struct PendingAiConfirmation: Identifiable {
     let id = UUID()
     let messageId: Int
     let draft: [String: Any]
@@ -57,7 +57,7 @@ private func aiDisplay(_ value: Any?) -> String {
 }
 
 @MainActor
-private final class AiAssistantViewModel: ObservableObject {
+final class AiAssistantViewModel: ObservableObject {
     @Published var messages = [AiChatMessage(id: 0, role: "assistant", content: "您好，我是 AI 排课助手。可以查询课程或空闲机房，也可以生成排课、调课确认单。语音可在松开后发送，也可上滑选择转文字后编辑，任何保存操作都需要您再次确认。")]
     @Published var input = ""
     @Published var sending = false
@@ -87,10 +87,11 @@ private final class AiAssistantViewModel: ObservableObject {
 
     func clear() {
         guard !sending && !transcribing && !recording else { return }
-        messages = [AiChatMessage(id: 0, role: "assistant", content: "对话已清空。请描述新的排课问题或需求。")]
+        messages = [AiChatMessage(id: 0, role: "assistant", content: "新对话已开启。请描述新的排课问题或需求。")]
         aiState = aiEmptyState()
         selectedRooms.removeAll()
         editingCourse = nil
+        pending = nil
         input = ""
         nextId = 1
     }
@@ -314,18 +315,15 @@ private final class AiAssistantViewModel: ObservableObject {
 
 struct AiAssistantView: View {
     @EnvironmentObject private var store: AppStore
-    @StateObject private var model = AiAssistantViewModel()
+    @ObservedObject var model: AiAssistantViewModel
+    @State private var confirmingNewConversation = false
 
     private var canSchedule: Bool { store.user?.isAdmin == true || store.user?.canSchedule == 1 }
 
     var body: some View {
         VStack(spacing: 0) {
             AppHeader(title: "AI 排课助手", subtitle: "文字或语音描述需求 · 保存前需确认") {
-                Button(action: model.clear) {
-                    Image(systemName: "arrow.counterclockwise").mdFont(size: 18).foregroundStyle(Color.secondary)
-                }
-                .disabled(model.sending || model.transcribing || model.recording)
-                .accessibilityLabel("清空对话")
+                EmptyView()
             }
             if !canSchedule {
                 Text("当前仅可查询课程和空闲机房，不能通过 AI 新增或修改课程。")
@@ -334,6 +332,12 @@ struct AiAssistantView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    Button("新对话") { confirmingNewConversation = true }
+                        .mdFont(size: 12).foregroundStyle(Color.mdBlue)
+                        .padding(.horizontal, 11).padding(.vertical, 7)
+                        .background(Color.mdSurface, in: Capsule())
+                        .overlay(Capsule().stroke(Color.mdBlue.opacity(0.25)))
+                        .disabled(model.sending || model.transcribing || model.recording)
                     AiPromptChip(title: "查空机房", text: "查询第18周星期三上午可容纳60人的空闲机房", input: $model.input)
                     AiPromptChip(title: "排课示例", text: "帮我排课：Java程序设计，班级计科2501，45人，第16到17周，星期二第3、4节", input: $model.input)
                     AiPromptChip(title: "修改课程", text: "修改课程", input: $model.input)
@@ -403,6 +407,12 @@ struct AiAssistantView: View {
                 primaryButton: .default(Text("确认保存")) { model.confirm(confirmation, store: store) },
                 secondaryButton: .cancel(Text("返回检查"))
             )
+        }
+        .confirmationDialog("开启新对话？", isPresented: $confirmingNewConversation, titleVisibility: .visible) {
+            Button("清空并开启新对话", role: .destructive, action: model.clear)
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("当前会话内容将被清空，此操作无法撤销。")
         }
     }
 
@@ -557,12 +567,11 @@ private struct AiMessageRow: View {
                 let number = room["room"] as? String ?? ""
                 let available = room["available"] as? Bool ?? false
                 let seats = (room["seats"] as? NSNumber)?.intValue ?? 0
-                let capacity = (room["capacity"] as? NSNumber)?.intValue ?? (seats + 5)
                 let detailedReasons = aiStrings(room["unavailabilityReasons"])
                 let reasons = detailedReasons.isEmpty ? aiStrings(room["reasons"]) : detailedReasons
                 Button { model.toggleRoom(number) } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(number) · \(seats)座 · 最多\(capacity)人").mdFont(size: 12)
+                        Text("\(number) · \(seats)座").mdFont(size: 12)
                         Text("空闲\((room["freeSlots"] as? NSNumber)?.intValue ?? 0)/\((room["totalSlots"] as? NSNumber)?.intValue ?? 0) · \(available ? "可选择" : "不可用")")
                             .mdFont(size: 12).foregroundStyle(available ? Color.secondary : Color.mdExam)
                         ForEach(reasons, id: \.self) { reason in
@@ -589,7 +598,7 @@ private struct AiMessageRow: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("机房 \(groupRooms.joined(separator: "、")) · 合计\((group["seats"] as? NSNumber)?.intValue ?? 0)座")
                                 .mdFont(size: 12)
-                            Text("最多\((group["capacity"] as? NSNumber)?.intValue ?? 0)人 · 共同空闲\((group["freeSlots"] as? NSNumber)?.intValue ?? 0)/\((group["totalSlots"] as? NSNumber)?.intValue ?? 0)")
+                            Text("共同空闲\((group["freeSlots"] as? NSNumber)?.intValue ?? 0)/\((group["totalSlots"] as? NSNumber)?.intValue ?? 0)")
                                 .mdFont(size: 12).foregroundStyle(Color.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
