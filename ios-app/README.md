@@ -1,6 +1,6 @@
 # 明德实验排课 iOS 版
 
-原生 SwiftUI 工程，最低支持 iOS 16.0，Bundle ID 为 `net.mdsy.schedule`。当前版本 v1.16（Build 19）。
+原生 SwiftUI 工程，最低支持 iOS 16.0，Bundle ID 为 `net.mdsy.schedule`。当前版本 v1.20（Build 20）。
 
 ## 当前功能
 
@@ -40,6 +40,6 @@ xcodebuild -project MingDeSchedule.xcodeproj \
 
 ## 签名与分发
 
-`.github/workflows/ios-build.yml` 提供无签名编译和 IPA 打包验证；`.github/workflows/ios-testflight.yml` 使用 GitHub Secrets 中的 App Store Connect API 密钥进行云签名、归档和 TestFlight 上传。当前 TestFlight 构建号为 19。
+`.github/workflows/ios-build.yml` 提供无签名编译和 IPA 打包验证；`.github/workflows/ios-testflight.yml` 使用 GitHub Secrets 中的 App Store Connect API 密钥进行云签名、归档和 TestFlight 上传。当前 TestFlight 构建号为 20。
 
 Apple 密钥、签名证书和 provisioning profile 不得提交到源码仓库。外部 Beta 审核与公开测试链接由现有工作流和 App Store Connect 配置维护。

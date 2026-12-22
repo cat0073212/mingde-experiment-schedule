@@ -9,7 +9,8 @@ import urllib.request
 
 API = "https://api.appstoreconnect.apple.com"
 APP_ID = os.environ.get("ASC_APP_ID", "6843432234")
-BUILD_VERSION = os.environ.get("BUILD_VERSION", "19")
+BUILD_VERSION = os.environ.get("BUILD_VERSION", "20")
+MARKETING_VERSION = os.environ.get("MARKETING_VERSION", "1.20")
 GROUP_NAME = os.environ.get("BETA_GROUP_NAME", "明德外部测试")
 TESTER_EMAIL = os.environ["TESTER_EMAIL"]
 
@@ -127,7 +128,7 @@ if not beta_detail.get("attributes", {}).get("autoNotifyEnabled"):
         }
     })
 
-whats_new = "v1.16 新增 AI 排课助手，支持文字与按住说话、松开后识别并直接发送；新增或修改课程仍需人工确认。全部服务地址已升级为 HTTPS。请同时测试登录、课表、排调课和课程提醒。"
+whats_new = f"v{MARKETING_VERSION} 新增 AI 会话保留与确认式新对话，支持合并课程的多机房编辑、详细机房不可用原因与连排推荐，并修复调整课程时的性能卡顿。请同时测试登录、课表、AI 查询、排调课和课程提醒。"
 localizations = get("/v1/betaBuildLocalizations?" + urllib.parse.urlencode({
     "filter[build]": build_id, "limit": 50,
 })).get("data", [])
@@ -228,7 +229,7 @@ if current.get("externalBuildState") == "READY_FOR_BETA_SUBMISSION" and not miss
     current = get(f"/v1/builds/{build_id}/buildBetaDetail")["data"]["attributes"]
 
 print(json.dumps({
-    "version": "1.16", "build": BUILD_VERSION, "group": GROUP_NAME,
+    "version": MARKETING_VERSION, "build": BUILD_VERSION, "group": GROUP_NAME,
     "tester": "added_to_external_group",
     "internalBuildState": current.get("internalBuildState"),
     "externalBuildState": current.get("externalBuildState"),
