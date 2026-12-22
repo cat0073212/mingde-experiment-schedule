@@ -21,6 +21,30 @@ private func aiEmptyState() -> [String: Any] {
     ["weekLabels": [String](), "weekdays": [String](), "periods": [String](), "rooms": [String]()]
 }
 
+/** 服务端可选字段可能返回 NSNull；再次请求前递归移除，避免触发字段类型校验。 */
+private func aiCleanValue(_ value: Any?) -> Any? {
+    guard let value, !(value is NSNull) else { return nil }
+    if let object = value as? [String: Any] {
+        var cleaned: [String: Any] = [:]
+        for (key, item) in object {
+            if let cleanedItem = aiCleanValue(item) { cleaned[key] = cleanedItem }
+        }
+        return cleaned
+    }
+    if let array = value as? [Any] {
+        return array.compactMap { aiCleanValue($0) }
+    }
+    return value
+}
+
+private func aiSanitizedState(_ source: [String: Any]?) -> [String: Any] {
+    var cleaned = aiCleanValue(source) as? [String: Any] ?? [:]
+    for key in ["weekLabels", "weekdays", "periods", "rooms"] where cleaned[key] == nil {
+        cleaned[key] = [String]()
+    }
+    return cleaned
+}
+
 private func aiStrings(_ value: Any?) -> [String] {
     if let strings = value as? [String] { return strings }
     return (value as? [Any])?.compactMap { $0 as? String } ?? []
@@ -36,7 +60,6 @@ private func aiDisplay(_ value: Any?) -> String {
 private final class AiAssistantViewModel: ObservableObject {
     @Published var messages = [AiChatMessage(id: 0, role: "assistant", content: "您好，我是 AI 排课助手。可以查询课程或空闲机房，也可以生成排课、调课确认单。语音会在松开后直接识别并发送，任何保存操作都需要您再次确认。")]
     @Published var input = ""
-    @Published var voiceMode = false
     @Published var sending = false
     @Published var transcribing = false
     @Published var selectedRooms = Set<String>()
@@ -72,20 +95,20 @@ private final class AiAssistantViewModel: ObservableObject {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !sending, !transcribing, !recording else { return }
         guard text.count <= 2000 else { alertMessage = "单次消息不能超过 2000 字"; return }
-        let history = messages.filter { $0.id != 0 && !$0.error }.suffix(8).map {
-            ["role": $0.role, "content": String($0.content.prefix(1200))]
+        let requestState = aiSanitizedState(aiState)
+        let history = messages.filter { $0.id != 0 && !$0.error }.suffix(4).map {
+            ["role": $0.role, "content": String($0.content.prefix(600))]
         }
         append(role: "user", content: text)
         input = ""
         sending = true
         Task {
             do {
-                let response = try await APIClient.shared.aiChat(message: text, history: history, state: aiState)
-                if let newState = response["state"] as? [String: Any] {
-                    aiState = newState
-                    let valid = Set(aiStrings(newState["rooms"]))
-                    selectedRooms = selectedRooms.intersection(valid)
-                }
+                let response = try await APIClient.shared.aiChat(message: text, history: history, state: requestState)
+                let newState = aiSanitizedState(response["state"] as? [String: Any] ?? requestState)
+                aiState = newState
+                let valid = Set(aiStrings(newState["rooms"]))
+                selectedRooms = selectedRooms.intersection(valid)
                 append(role: "assistant", content: response["message"] as? String ?? "已完成查询", result: response)
             } catch {
                 append(role: "assistant", content: error.localizedDescription, error: true)
@@ -270,9 +293,9 @@ struct AiAssistantView: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    AiPromptChip(title: "查空机房", text: "查询第18周星期三上午可容纳60人的空闲机房", input: $model.input, voiceMode: $model.voiceMode)
-                    AiPromptChip(title: "排课示例", text: "帮我排课：Java程序设计，班级计科2501，45人，第16到17周，星期二第3、4节", input: $model.input, voiceMode: $model.voiceMode)
-                    AiPromptChip(title: "修改课程", text: "修改课程", input: $model.input, voiceMode: $model.voiceMode)
+                    AiPromptChip(title: "查空机房", text: "查询第18周星期三上午可容纳60人的空闲机房", input: $model.input)
+                    AiPromptChip(title: "排课示例", text: "帮我排课：Java程序设计，班级计科2501，45人，第16到17周，星期二第3、4节", input: $model.input)
+                    AiPromptChip(title: "修改课程", text: "修改课程", input: $model.input)
                 }
                 .padding(.horizontal, 12).padding(.vertical, 7)
             }
@@ -338,45 +361,69 @@ struct AiAssistantView: View {
 
     private var inputBar: some View {
         HStack(spacing: 8) {
-            Button {
-                if model.recording { model.stopRecording(send: false) }
-                model.voiceMode.toggle()
-                if model.voiceMode {
-                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            ZStack {
+                TextField(
+                    model.editingCourse == nil ? "输入问题，按住转文字" : "修改内容，按住转文字",
+                    text: $model.input,
+                    axis: .vertical
+                )
+                .mdFont(size: 14)
+                .lineLimit(1...4)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 22))
+                .disabled(model.transcribing || model.recording)
+
+                if model.recording {
+                    Text("正在录音 \(model.recordSeconds)s · 松开发送")
+                        .mdFont(size: 15, weight: .medium)
+                        .foregroundStyle(Color.green)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 22))
+                        .allowsHitTesting(false)
                 }
-            } label: {
-                Image(systemName: model.voiceMode ? "keyboard" : "mic")
-                    .mdFont(size: 21).foregroundStyle(Color.secondary).frame(width: 34, height: 42)
             }
-            .disabled(model.sending || model.transcribing)
-            .accessibilityLabel(model.voiceMode ? "切换文字输入" : "切换语音输入")
-            if model.voiceMode {
-                Text(model.recording ? "正在录音 \(model.recordSeconds)s · 松开发送" : "按住 说话")
-                    .mdFont(size: 15, weight: .medium)
-                    .foregroundStyle(model.recording ? Color.green : Color.primary)
-                    .frame(maxWidth: .infinity).frame(height: 44)
-                    .background(model.recording ? Color.green.opacity(0.12) : Color.mdSurface, in: RoundedRectangle(cornerRadius: 22))
-                    .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 0)
-                        .onChanged { _ in model.startRecording() }
-                        .onEnded { _ in model.stopRecording(send: true) })
-                    .accessibilityLabel("按住说话，松开后识别并直接发送")
-            } else {
-                TextField(model.editingCourse == nil ? "输入课程问题或排课需求" : "例如：人数改为60、机房改为517", text: $model.input, axis: .vertical)
-                    .mdFont(size: 14).lineLimit(1...4)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .background(Color.mdSurface, in: RoundedRectangle(cornerRadius: 22))
-                    .disabled(model.transcribing || model.recording)
-                Button { model.send(model.input) } label: {
-                    Image(systemName: "paperplane.fill").mdFont(size: 19)
-                        .foregroundStyle(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.secondary : Color.mdBlue)
-                        .frame(width: 34, height: 42)
-                }
-                .disabled(model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.sending || model.transcribing || model.recording)
-                .accessibilityLabel("发送消息")
+            .contentShape(RoundedRectangle(cornerRadius: 22))
+            .highPriorityGesture(
+                LongPressGesture(minimumDuration: 0.35)
+                    .sequenced(before: DragGesture(minimumDistance: 0))
+                    .onChanged { value in
+                        guard case .second(true, _) = value,
+                              !model.recording,
+                              !model.sending,
+                              !model.transcribing else { return }
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder),
+                            to: nil,
+                            from: nil,
+                            for: nil
+                        )
+                        model.startRecording()
+                    }
+                    .onEnded { _ in
+                        if model.recording { model.stopRecording(send: true) }
+                    }
+            )
+            .accessibilityLabel("输入问题，长按录音，松开后识别并直接发送")
+
+            Button { model.send(model.input) } label: {
+                Image(systemName: "paperplane.fill")
+                    .mdFont(size: 19)
+                    .foregroundStyle(
+                        model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? Color.secondary : Color.mdBlue
+                    )
+                    .frame(width: 34, height: 42)
             }
+            .disabled(
+                model.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    || model.sending || model.transcribing || model.recording
+            )
+            .accessibilityLabel("发送消息")
         }
-        .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 76)
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
         .background(Color.mdSurface.shadow(color: .black.opacity(0.08), radius: 3, y: -1))
     }
 
@@ -394,10 +441,9 @@ private struct AiPromptChip: View {
     let title: String
     let text: String
     @Binding var input: String
-    @Binding var voiceMode: Bool
 
     var body: some View {
-        Button(title) { input = text; voiceMode = false }
+        Button(title) { input = text }
             .mdFont(size: 12).foregroundStyle(Color.secondary)
             .padding(.horizontal, 11).padding(.vertical, 7)
             .background(Color.mdSurface, in: Capsule())

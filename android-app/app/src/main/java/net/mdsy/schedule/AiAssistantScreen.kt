@@ -13,20 +13,25 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -37,6 +42,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -62,6 +68,36 @@ private fun emptyAiState() = JSONObject()
     .put("periods", JSONArray())
     .put("rooms", JSONArray())
 
+/** 服务端可选字段可能返回 null；再次请求前移除，避免 Zod 将 null 误判为已提供字段。 */
+private fun sanitizeAiValue(value: Any?): Any? = when (value) {
+    null, JSONObject.NULL -> null
+    is JSONObject -> {
+        val cleaned = JSONObject()
+        for (key in value.keys()) {
+            val item = sanitizeAiValue(value.opt(key))
+            if (item != null) cleaned.put(key, item)
+        }
+        cleaned
+    }
+    is JSONArray -> {
+        val cleaned = JSONArray()
+        for (index in 0 until value.length()) {
+            val item = sanitizeAiValue(value.opt(index))
+            if (item != null) cleaned.put(item)
+        }
+        cleaned
+    }
+    else -> value
+}
+
+private fun sanitizeAiState(source: JSONObject?): JSONObject {
+    val cleaned = sanitizeAiValue(source) as? JSONObject ?: JSONObject()
+    for (key in listOf("weekLabels", "weekdays", "periods", "rooms")) {
+        if (!cleaned.has(key)) cleaned.put(key, JSONArray())
+    }
+    return cleaned
+}
+
 private fun JSONObject.strings(key: String): List<String> {
     val array = optJSONArray(key) ?: return emptyList()
     return List(array.length()) { array.optString(it) }.filter { it.isNotBlank() }
@@ -80,6 +116,8 @@ fun AiAssistantScreen(
     onError: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     var nextId by remember { mutableLongStateOf(1L) }
@@ -88,7 +126,6 @@ fun AiAssistantScreen(
     }
     var aiState by remember { mutableStateOf(emptyAiState()) }
     var input by remember { mutableStateOf("") }
-    var voiceMode by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
     var transcribing by remember { mutableStateOf(false) }
     var selectedRooms by remember { mutableStateOf(listOf<String>()) }
@@ -113,17 +150,18 @@ fun AiAssistantScreen(
             onError("单次消息不能超过 2000 字")
             return
         }
+        val requestState = sanitizeAiState(aiState)
         val history = JSONArray()
-        messages.filter { it.id != 0L && !it.error }.takeLast(8).forEach {
-            history.put(JSONObject().put("role", it.role).put("content", it.content.take(1200)))
+        messages.filter { it.id != 0L && !it.error }.takeLast(4).forEach {
+            history.put(JSONObject().put("role", it.role).put("content", it.content.take(600)))
         }
         addMessage(AiChatMessage(0, "user", text))
         input = ""
         sending = true
         scope.launch {
             try {
-                val response = withContext(Dispatchers.IO) { Api.aiChat(text, history, aiState) }
-                val newState = response.optJSONObject("state") ?: aiState
+                val response = withContext(Dispatchers.IO) { Api.aiChat(text, history, requestState) }
+                val newState = sanitizeAiState(response.optJSONObject("state") ?: requestState)
                 aiState = newState
                 val validRooms = newState.strings("rooms")
                 selectedRooms = selectedRooms.filter { validRooms.contains(it) }
@@ -293,7 +331,7 @@ fun AiAssistantScreen(
                 "排课示例" to "帮我排课：Java程序设计，班级计科2501，45人，第16到17周，星期二第3、4节",
                 "修改课程" to "修改课程",
             ).forEach { (label, text) ->
-                AssistChip(onClick = { input = text; voiceMode = false }, label = { Text(label, fontSize = 12.sp) }, enabled = !sending && !recording && !transcribing)
+                AssistChip(onClick = { input = text }, label = { Text(label, fontSize = 12.sp) }, enabled = !sending && !recording && !transcribing)
             }
             AssistChip(
                 onClick = {
@@ -365,52 +403,75 @@ fun AiAssistantScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                IconButton(
-                    onClick = { if (recording) stopRecording(send = false); voiceMode = !voiceMode },
-                    enabled = !transcribing && !sending,
-                ) {
-                    Icon(if (voiceMode) Icons.Default.Keyboard else Icons.Default.Mic, contentDescription = if (voiceMode) "切换文字输入" else "切换语音输入", tint = TextSub)
-                }
-                if (voiceMode) {
-                    Surface(
-                        color = if (recording) Color(0xFFDCFCE7) else FieldBg,
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier.weight(1f).height(46.dp).pointerInput(voiceMode, sending, transcribing) {
-                            detectTapGestures(onPress = {
-                                if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                } else {
-                                    startRecording()
-                                    if (recording) {
-                                        val released = tryAwaitRelease()
-                                        stopRecording(send = released)
-                                    }
-                                }
-                            })
-                        },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                if (recording) "正在录音 ${recordSeconds}s · 松开发送" else "按住 说话",
-                                color = if (recording) Color(0xFF15803D) else TextMain,
-                                fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                            )
-                        }
-                    }
-                } else {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     OutlinedTextField(
                         value = input,
                         onValueChange = { if (it.length <= 2000) input = it },
-                        modifier = Modifier.weight(1f).heightIn(min = 46.dp, max = 112.dp),
-                        placeholder = { Text(if (editingCourse != null) "例如：人数改为60、机房改为517" else "输入课程问题或排课需求", fontSize = 13.sp, color = TextFaint) },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp, max = 112.dp).focusRequester(focusRequester).pointerInput(sending, transcribing) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                val released = withTimeoutOrNull(350L) {
+                                    waitForUpOrCancellation(PointerEventPass.Initial)
+                                }
+                                val longPress = currentEvent.changes.firstOrNull { it.id == down.id }
+                                if (released != null || longPress == null || !longPress.pressed) {
+                                    focusRequester.requestFocus()
+                                    return@awaitEachGesture
+                                }
+                                longPress.consume()
+                                if (!sending && !transcribing) {
+                                    if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    } else {
+                                        focusManager.clearFocus()
+                                        startRecording()
+                                    }
+                                }
+                                if (recording) {
+                                    var shouldSend = true
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                        if (change == null) {
+                                            shouldSend = false
+                                            break
+                                        }
+                                        if (!change.pressed) {
+                                            shouldSend = change.changedToUp()
+                                            change.consume()
+                                            break
+                                        }
+                                        change.consume()
+                                    }
+                                    if (recording) stopRecording(send = shouldSend)
+                                }
+                            }
+                        },
+                        placeholder = { Text(if (editingCourse != null) "修改内容，按住转文字" else "输入问题，按住转文字", fontSize = 13.sp, color = TextFaint) },
                         maxLines = 4,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         shape = RoundedCornerShape(22.dp),
                         enabled = !transcribing && !recording,
                     )
-                    IconButton(onClick = { sendMessage(input) }, enabled = input.isNotBlank() && !sending && !transcribing && !recording) {
-                        Icon(Icons.Default.Send, contentDescription = "发送", tint = if (input.isBlank()) TextFaint else Primary)
+                    if (recording) {
+                        Surface(
+                            color = Color(0xFFDCFCE7),
+                            shape = RoundedCornerShape(22.dp),
+                            modifier = Modifier.matchParentSize(),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    "正在录音 ${recordSeconds}s · 松开发送",
+                                    color = Color(0xFF15803D),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
                     }
+                }
+                IconButton(onClick = { sendMessage(input) }, enabled = input.isNotBlank() && !sending && !transcribing && !recording) {
+                    Icon(Icons.Default.Send, contentDescription = "发送", tint = if (input.isBlank()) TextFaint else Primary)
                 }
             }
         }
